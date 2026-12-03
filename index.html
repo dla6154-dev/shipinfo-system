@@ -32,6 +32,31 @@
     .chevron-icon { transition: transform 0.3s ease; }
     .modal-enter { animation: fadeIn 0.3s ease-in-out; }
     .modal-leave { animation: fadeOut 0.3s ease-in-out; }
+    /* KMA scenario: scoped to the weather scenario modal only. */
+    #modal-container.kma-scenario-active #modal-body { min-width: 0; }
+    .kma-scenario-table { width: 100%; table-layout: fixed; border-collapse: collapse; color: #f8fafc; font-size: 0.8125rem; }
+    .kma-scenario-table th, .kma-scenario-table td {
+      padding: 10px 6px; border: 1px solid #334155; text-align: center;
+      vertical-align: middle; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere;
+    }
+    .kma-scenario-period { display: block; white-space: normal; overflow-wrap: anywhere; }
+    .kma-scenario-start { color: #fbbf24; }
+    .kma-scenario-end { color: #67e8f9; margin-top: 4px; }
+    .kma-scenario-label { display: block; font-size: 0.875em; color: #cbd5e1; }
+    .kma-scenario-badge {
+      display: inline-block; max-width: 100%; box-sizing: border-box; padding: 4px;
+      border: 1px solid #f87171; border-radius: 8px; color: #fca5a5;
+      font-weight: 700; white-space: normal; overflow-wrap: anywhere;
+    }
+    .kma-scenario-note { color: #cbd5e1; font-size: 0.75rem; line-height: 1.5; overflow-wrap: anywhere; }
+    .kma-scenario-meta { overflow-wrap: anywhere; }
+    @media (max-width: 480px) {
+      #modal-container.kma-scenario-active { padding: 8px; }
+      #modal-container.kma-scenario-active #modal-body { padding: 12px; }
+      #modal-container.kma-scenario-active #modal-title { min-width: 0; font-size: 1rem; overflow-wrap: anywhere; }
+      #modal-container.kma-scenario-active #modal-title + button { flex-shrink: 0; min-width: 44px; min-height: 44px; }
+      .kma-scenario-table th, .kma-scenario-table td { padding: 8px 4px; }
+    }
 @keyframes fadeOut { from { opacity: 1;} to { opacity: 0;} }
 
 /* --- Tab Component Styles (추가) --- */
@@ -7010,9 +7035,12 @@ case 'ship-detail-section':
     // ===============================
     // 7) Modal Functions
     // ===============================
+    let modalCloseTimer = null;
     function showModal(title, content) {
-      clearInterval(kmaScenarioTimer);
-      kmaScenarioRequest++;
+      clearTimeout(modalCloseTimer);
+      modalCloseTimer = null;
+      stopKmaScenario();
+      modalContainer.classList.remove('modal-leave', 'kma-scenario-active');
       modalTitle.textContent = title;
       modalBody.innerHTML = content;
       modalContainer.classList.remove('hidden');
@@ -7049,14 +7077,28 @@ case 'ship-detail-section':
 
     let kmaScenarioTimer = null;
     let kmaScenarioRequest = 0;
-    async function openKmaScenario() {
+    let kmaScenarioController = null;
+    let kmaScenarioResume = null;
+    function stopKmaScenario() {
+      kmaScenarioRequest++;
       clearInterval(kmaScenarioTimer);
+      kmaScenarioTimer = null;
+      if (kmaScenarioController) kmaScenarioController.abort();
+      kmaScenarioController = null;
+      if (kmaScenarioResume) document.removeEventListener('visibilitychange', kmaScenarioResume);
+      kmaScenarioResume = null;
+    }
+    async function openKmaScenario() {
       showModal('기상청 풍랑특보 예상 시나리오', '<div class="py-8 text-center text-sm text-slate-400">불러오는 중...</div>');
+      modalContainer.classList.add('kma-scenario-active');
       const request = kmaScenarioRequest;
+      const controller = new AbortController();
+      kmaScenarioController = controller;
       try {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/kma_wind_scenario?select=issued_at,office,rows,created_at&order=id.desc&limit=1`, {
           headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
           cache: 'no-store',
+          signal: controller.signal,
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const sc = (await res.json())[0];
@@ -7065,52 +7107,60 @@ case 'ship-detail-section':
           modalBody.innerHTML = '<div class="rounded-xl border border-slate-700 bg-slate-900/70 px-4 py-6 text-center text-sm text-slate-400">아직 등록된 시나리오가 없습니다.</div>';
           return;
         }
+        let lastState = null;
         const render = () => {
+          if (request !== kmaScenarioRequest || modalContainer.classList.contains('hidden')) return;
           const now = Date.now();
           const rows = (Array.isArray(sc.rows) ? sc.rows : []).map(r => {
             const end = getKmaScenarioEnd(r.period, sc.issued_at);
             return end !== null && now >= end ? { ...r, period: '', warn: '' } : r;
           });
+          const state = JSON.stringify(rows);
+          if (state === lastState) return;
+          lastState = state;
           if (!rows.some(r => String(r.period || '').trim() || String(r.warn || '').trim())) {
             modalBody.innerHTML = '<div class="rounded-xl border border-slate-700 bg-slate-900/70 px-4 py-6 text-center text-sm text-slate-300">현재 유효한 기상청 시나리오가 없습니다.</div>';
             return;
           }
           const body = rows.map((r) => {
-            const [start = '', end = ''] = String(r.period || '').split(/\s*(?:~|→)\s*/);
+            const rawPeriod = String(r.period || '').trim();
+            const parts = rawPeriod.split(/\s*(?:~|→)\s*/);
             const warn = String(r.warn || '').trim();
-            const period = start
-              ? `<span style="color:#fbbf24;white-space:nowrap">${escapeHtml(start)}</span><br><span class="text-slate-500">→ </span><span style="color:#22d3ee;white-space:nowrap">${escapeHtml(end)}</span>`
-              : '<span class="text-slate-400">없음</span>';
+            const period = !rawPeriod
+              ? '<span class="text-slate-300">없음</span>'
+              : parts.length === 2 && parts.every(p => p.trim())
+                ? `<span class="kma-scenario-period kma-scenario-start"><span class="kma-scenario-label">발효</span>${escapeHtml(parts[0])}</span><span class="kma-scenario-period kma-scenario-end"><span class="kma-scenario-label">해제</span>${escapeHtml(parts[1])}</span>`
+                : `<span class="kma-scenario-period text-slate-200">${escapeHtml(rawPeriod)}</span>`;
             return `
               <tr style="${warn ? 'background:rgba(239,68,68,0.09);box-shadow:inset 4px 0 #ef4444;' : ''}">
-                <td style="padding:12px 6px;border:1px solid #334155;text-align:center;vertical-align:middle;font-weight:${r.sub ? 600 : 700};line-height:1.4;word-break:keep-all;overflow-wrap:break-word;color:${r.sub ? '#cbd5e1' : '#f8fafc'}">${escapeHtml(r.area || '')}</td>
-                <td style="padding:12px 6px;border:1px solid #334155;text-align:center;vertical-align:middle;word-break:keep-all">${period}</td>
-                <td style="padding:12px 6px;border:1px solid #334155;text-align:center;vertical-align:middle">${warn
-                  ? `<span style="display:inline-block;padding:4px 7px;border:1px solid #ef4444;border-radius:8px;color:#f87171;font-weight:700;white-space:nowrap">${escapeHtml(warn)}</span>`
-                  : '<span class="text-slate-500">—</span>'}</td>
+                <td style="font-weight:${r.sub ? 600 : 700};color:${r.sub ? '#cbd5e1' : '#f8fafc'}">${escapeHtml(r.area || '')}</td>
+                <td>${period}</td>
+                <td>${warn ? `<span class="kma-scenario-badge">${escapeHtml(warn)}</span>` : '<span class="text-slate-300">—</span>'}</td>
               </tr>`;
           }).join('');
           modalBody.innerHTML = `
             <div class="space-y-3">
-              <div class="text-xs text-slate-400">${escapeHtml(sc.office || '기상청')} · ${escapeHtml(sc.issued_at || '')} 발표</div>
-              <table style="width:100%;table-layout:fixed;border-collapse:collapse;color:#f8fafc;font-size:12px">
-                <colgroup><col style="width:42%"><col style="width:36%"><col style="width:22%"></colgroup>
-                <thead style="background:rgba(15,23,42,0.8);color:#cbd5e1">
+              <div class="text-xs text-slate-300 kma-scenario-meta">${escapeHtml(sc.office || '기상청')} · ${escapeHtml(sc.issued_at || '')} 발표</div>
+              <table class="kma-scenario-table">
+                <colgroup><col style="width:38%"><col style="width:37%"><col style="width:25%"></colgroup>
+                <thead style="background:rgba(15,23,42,0.8);color:#e2e8f0">
                   <tr>
-                    <th style="padding:10px 6px;border:1px solid #334155;text-align:center;vertical-align:middle">해역</th>
-                    <th style="padding:10px 6px;border:1px solid #334155;text-align:center;vertical-align:middle">주의보 예상기간<br><small class="font-normal text-slate-400">발효 → 해제</small></th>
-                    <th style="padding:10px 6px;border:1px solid #334155;text-align:center;vertical-align:middle">경보 예상</th>
+                    <th scope="col">해역</th>
+                    <th scope="col">주의보 예상기간</th>
+                    <th scope="col">경보 예상</th>
                   </tr>
                 </thead>
                 <tbody>${body}</tbody>
               </table>
-              <p class="text-[11px] leading-relaxed text-slate-500">새벽(00~06시), 오전(06~12시), 오후(12~18시), 밤(18~24시). 시나리오는 기상 상황에 따라 바뀔 수 있습니다.</p>
+              <p class="kma-scenario-note">새벽(00~06시), 오전(06~12시), 오후(12~18시), 밤(18~24시). 시나리오는 기상 상황에 따라 바뀔 수 있습니다.</p>
             </div>`;
         };
         // 열린 화면도 시간이 지나면 종료 상태로 갱신한다.
         if (modalContainer.classList.contains('hidden')) return;
         render();
         kmaScenarioTimer = setInterval(render, 30000);
+        kmaScenarioResume = () => { if (!document.hidden) render(); };
+        document.addEventListener('visibilitychange', kmaScenarioResume);
       } catch (e) {
         if (request !== kmaScenarioRequest) return;
         modalBody.innerHTML = `<div class="rounded-xl border border-red-400/20 bg-red-500/10 px-4 py-4 text-sm text-red-200">불러오지 못했습니다: ${escapeHtml(e.message)}</div>`;
@@ -7118,13 +7168,15 @@ case 'ship-detail-section':
     }
 
     function hideModal() {
-      clearInterval(kmaScenarioTimer);
-      kmaScenarioRequest++;
+      stopKmaScenario();
+      clearTimeout(modalCloseTimer);
+      modalContainer.classList.remove('modal-enter');
       modalContainer.classList.add('modal-leave');
       modalContent.classList.remove('fade-in');
-      setTimeout(() => {
+      modalCloseTimer = setTimeout(() => {
         modalContainer.classList.add('hidden');
-        modalContainer.classList.remove('modal-enter','modal-leave');
+        modalContainer.classList.remove('modal-enter','modal-leave','kma-scenario-active');
+        modalCloseTimer = null;
       }, 300);
     }
     modalCloseBtn.addEventListener('click', hideModal);
