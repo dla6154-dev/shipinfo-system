@@ -1214,13 +1214,32 @@ function buildZoneWarningSnapshot(rows, fetchedAt) {
   const latest = new Map();
   (rows || []).forEach((r) => {
     if (!SHIPINFO_FIXED_AREA_LABELS[r.regId]) return;
-    const key = `${r.regId}|${r.wrn}|${r.lvl === '예비' ? '예비' : '특보'}`;
+    // 주의보·경보를 따로 본다 (경보→주의보 변경 시 경보는 변경해제 시각까지, 주의보는 그때부터)
+    const key = `${r.regId}|${r.wrn}|${r.lvl}`;
     if (!latest.has(key) || String(latest.get(key).tmFc) < String(r.tmFc)) latest.set(key, r);
   });
   const levelText = { '주의': '주의보', '경보': '경보', '예비': '예비특보' };
   const byZone = new Map();
+  const kst = new Date(Date.now() + 9 * 3600 * 1000).toISOString();
+  const nowDigits = kst.slice(0, 4) + kst.slice(5, 7) + kst.slice(8, 10) + kst.slice(11, 13) + kst.slice(14, 16);
   latest.forEach((r) => {
-    if (['해제', '대치해제', '변경해제'].includes(r.cmd)) return;
+    if (['해제', '대치해제', '변경해제'].includes(r.cmd)) {
+      // 해제 발표 후에도 해제 시각(tmEf) 전까지는 특보를 계속 보여 준다 (예: 07시 발표 · 09시 해제)
+      const ef = String(r.tmEf || '');
+      if (!/^\d{12}$/.test(ef) || ef <= nowDigits) return;
+      const prev = (rows || [])
+        .filter((x) => x.regId === r.regId && x.wrn === r.wrn && x.lvl === r.lvl && !['해제', '대치해제', '변경해제'].includes(x.cmd) && String(x.tmFc) < String(r.tmFc))
+        .sort((a, b) => String(b.tmFc).localeCompare(String(a.tmFc)))[0];
+      if (!byZone.has(r.regId)) byZone.set(r.regId, []);
+      byZone.get(r.regId).push({
+        warningType: r.wrn || '',
+        level: levelText[r.lvl] || r.lvl || '',
+        issuedAt: prev?.tmFc || '',
+        effectiveAt: prev?.tmEf || '',
+        endTimeText: `${Number(ef.slice(6, 8))}일 ${ef.slice(8, 10)}:${ef.slice(10, 12)}`,
+      });
+      return;
+    }
     if (!byZone.has(r.regId)) byZone.set(r.regId, []);
     byZone.get(r.regId).push({
       warningType: r.wrn || '',
