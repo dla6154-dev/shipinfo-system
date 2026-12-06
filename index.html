@@ -6919,6 +6919,28 @@ const DATASETS = [
           console.warn('평수구역 특보 상태 불러오기 실패', e);
         }
 
+        // 해제 발표되면 특보 목록에서 바로 빠지므로, 통보문의 해제 시각(tmEf)까지는 '해제' 행으로 다시 넣어 표시 유지
+        try {
+          const kstNow = new Date(Date.now() + 9 * 3600 * 1000).toISOString();
+          const nowDigits = kstNow.slice(0, 4) + kstNow.slice(5, 7) + kstNow.slice(8, 10) + kstNow.slice(11, 13) + kstNow.slice(14, 16);
+          const since = new Date(Date.now() + 9 * 3600 * 1000 - 2 * 86400 * 1000).toISOString().slice(0, 10).replace(/-/g, '') + '0000';
+          const nRes = await fetch(`${SUPABASE_URL}/rest/v1/kma_wrn_notice?select=events&tm_fc=gte.${since}&events=neq.%5B%5D`, fetchOptions);
+          const notices = nRes.ok ? await nRes.json() : [];
+          const rows = areaData[0]?.payload?.rows;
+          if (Array.isArray(rows)) {
+            notices.flatMap((n) => n.events || []).forEach((ev) => {
+              if (!['base_release', 'release'].includes(ev.action) || !ev.zone_id) return;
+              const fc = String(ev.tmFc || ''), ef = String(ev.tmEf || '');
+              if (!/^\d{12}$/.test(fc) || !/^\d{12}$/.test(ef) || fc > nowDigits || ef <= nowDigits) return;
+              const lvl = ev.level === `${ev.wrn}경보` ? '경보' : ev.level === `${ev.wrn}주의보` ? '주의' : '';
+              if (!lvl) return;
+              rows.push({ regId: ev.zone_id, wrn: ev.wrn, lvl, cmd: '해제', tmFc: fc, tmEf: ef });
+            });
+          }
+        } catch (e) {
+          console.warn('특보 해제 통보문 불러오기 실패', e);
+        }
+
         const areaSnapshot  = Array.isArray(areaData[0]?.payload?.rows)
           ? buildZoneWarningSnapshot(areaData[0].payload.rows, areaData[0].fetchedAt)
           : null;
