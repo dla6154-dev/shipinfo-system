@@ -6931,7 +6931,7 @@ const DATASETS = [
             notices.flatMap((n) => n.events || []).forEach((ev) => {
               if (!['base_release', 'release'].includes(ev.action) || !ev.zone_id) return;
               const fc = String(ev.tmFc || ''), ef = String(ev.tmEf || '');
-              if (!/^\d{12}$/.test(fc) || !/^\d{12}$/.test(ef) || fc > nowDigits || ef <= nowDigits) return;
+              if (!/^\d{12}$/.test(fc) || !/^\d{12}$/.test(ef) || ef <= nowDigits) return; // 발표시각(tmFc)이 정각으로 적혀 실제보다 늦을 수 있어 발표시각은 보지 않음
               const lvl = ev.level === `${ev.wrn}경보` ? '경보' : ev.level === `${ev.wrn}주의보` ? '주의' : '';
               if (!lvl) return;
               rows.push({ regId: ev.zone_id, wrn: ev.wrn, lvl, cmd: '해제', tmFc: fc, tmEf: ef });
