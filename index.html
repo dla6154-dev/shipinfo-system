@@ -7942,10 +7942,10 @@ case 'ship-detail-section':
       showModal('해구 예측 (기상청)', `
         <div class="text-[12px] text-slate-300 mb-2">분홍색 칸을 누르면 그 해구의 예측(파고·풍속·풍향·파향)이 나옵니다.</div>
         <div class="relative w-full rounded-lg overflow-hidden border border-slate-700">
-          <img src="./assets/manuals/marine-zones.jpg?v=20261214" alt="소해구 지도" class="block w-full">
+          <img src="./assets/manuals/marine-zones.jpg?v=20261214b" alt="소해구 지도" class="block w-full">
           ${boxes}
         </div>
-        <div class="mt-1 text-[10px] text-slate-500">지도 © OpenStreetMap</div>`);
+        <div class="mt-1 text-[10px] text-slate-500">지도 © 브이월드(국토교통부)</div>`);
     }
     window.openMarineZoneMap = openMarineZoneMap;
     // 해구 예측: 기상청 소해구 예측 3시간 간격, 지금 기준 12시간 전 ~ 최대 75시간 뒤 (서버 fetch-marine-zone이 매시 저장)
