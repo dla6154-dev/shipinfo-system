@@ -7262,6 +7262,9 @@ const DATASETS = [
       closeTimetableViewer();
       Object.values(sections).forEach(section => section.classList.add('hidden'));
       sections[targetId]?.classList.remove('hidden');
+      // 날씨·여객선 운항관리·조석표·선장근무표는 맨 위 '진도 운항관리' 머리글 없이 바로 내용
+      const _appHeader = document.querySelector('#app-container header');
+      if (_appHeader) _appHeader.classList.toggle('hidden', ['weather-section','visibility-limit-section','tide-section','captain-duty-section'].includes(targetId));
       renderSection(targetId, params);
       // History API 연동: 뒤로가기(하드웨어) 지원
       if (!_historyNavigation) {
@@ -7385,6 +7388,9 @@ const DATASETS = [
               </button>
               <button id="marine-zone-btn" class="inline-flex items-center justify-center gap-2 rounded-xl border border-teal-400/30 bg-teal-500/10 px-3 py-2.5 text-sm font-semibold text-teal-200 hover:bg-teal-500/20">
                 <i class="fa-solid fa-water"></i> 해구 예측
+              </button>
+              <button type="button" onclick="openCoastalWaveViewer()" class="inline-flex items-center justify-center gap-2 rounded-xl border border-indigo-400/30 bg-indigo-500/10 px-3 py-2.5 text-sm font-semibold text-indigo-200 hover:bg-indigo-500/20">
+                <i class="fa-solid fa-wave-square"></i> 연안 파랑도
               </button>
             </div>
             <div class="flex items-center gap-2 mb-2">
@@ -7933,6 +7939,108 @@ case 'ship-detail-section':
       modalContainer.classList.add('modal-enter');
       modalContent.classList.add('fade-in');
     }
+    // 연안 파랑도(광주청, 기상청 날씨누리 KIM CoWW3 그림): 과거 1일 ~ 앞으로 4일, 3시간 간격
+    // 그림 주소: /w/repositary/image/cht/marine/kim_cww3_gwju_{종류}_s{예보시간}_{기준시각UTC}.gif
+    //   기준시각은 하루 2번(00·12 UTC), 최근 약 3일치만 서버에 남음, 예보는 s000~s099
+    const CW_BASE_URL = 'https://www.weather.go.kr/w/repositary/image/cht/marine/';
+    const CW_KINDS = [['wave', '해상풍·파고'], ['wdpr', '파주기·파향'], ['wind', '해상풍'], ['wswl', '너울']];
+    const cwState = { kind: 'wave', idx: 0, frames: [], latestBase: null };
+    const cwPad = n => String(n).padStart(2, '0');
+    const cwUtcStamp = d => `${d.getUTCFullYear()}${cwPad(d.getUTCMonth() + 1)}${cwPad(d.getUTCDate())}${cwPad(d.getUTCHours())}`;
+    const cwKstLabel = d => { const k = new Date(d.getTime() + 9 * 3600e3); return `${k.getUTCMonth() + 1}/${k.getUTCDate()}(${'일월화수목금토'[k.getUTCDay()]}) ${cwPad(k.getUTCHours())}시`; };
+    const cwUrl = (kind, base, step) => `${CW_BASE_URL}kim_cww3_gwju_${kind}_s${String(step).padStart(3, '0')}_${cwUtcStamp(base)}.gif`;
+    function cwProbe(url) {
+      return new Promise(res => { const im = new Image(); const t = setTimeout(() => res(false), 12000); im.onload = () => { clearTimeout(t); res(im.naturalWidth > 50); }; im.onerror = () => { clearTimeout(t); res(false); }; im.src = url; });
+    }
+    async function cwFindLatestBase() {
+      const now = new Date();
+      let b = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), now.getUTCHours() >= 12 ? 12 : 0));
+      for (let i = 0; i < 4; i++) {
+        if (await cwProbe(cwUrl('wave', b, 0))) return b;
+        b = new Date(b.getTime() - 12 * 3600e3);
+      }
+      return null;
+    }
+    function cwBuildFrames(latest) {
+      // 지금 기준 24시간 전 ~ 96시간 뒤, 3시간 간격. 각 시각은 그 시각 이전의 가장 최근 기준시각 그림을 씀
+      const H = 3600e3, now = Date.now();
+      const start = Math.floor((now - 24 * H) / (3 * H)) * 3 * H;
+      const end = now + 96 * H;
+      const frames = [];
+      for (let v = start; v <= end; v += 3 * H) {
+        let base = latest.getTime();
+        while (base > v) base -= 12 * H;
+        const step = Math.round((v - base) / H);
+        if (step < 0 || step > 99) continue;
+        frames.push({ valid: new Date(v), base: new Date(base), step });
+      }
+      return frames;
+    }
+    function cwRender() {
+      const body = document.getElementById('cw-body');
+      if (!body) return;
+      const f = cwState.frames[cwState.idx];
+      const now = Date.now();
+      const tabs = CW_KINDS.map(([k, n]) => `<button type="button" onclick="cwSetKind('${k}')" class="px-2.5 py-1 rounded-full text-xs font-semibold border ${k === cwState.kind ? 'bg-indigo-500/30 border-indigo-400 text-indigo-100' : 'border-slate-600 text-slate-300'}">${n}</button>`).join('');
+      const nowIdx = cwState.frames.reduce((bi, fr, i) => Math.abs(fr.valid - now) < Math.abs(cwState.frames[bi].valid - now) ? i : bi, 0);
+      body.innerHTML = `
+        <div class="flex flex-wrap gap-1.5 mb-2">${tabs}</div>
+        <div class="flex items-center gap-2 mb-2">
+          <button type="button" onclick="cwMove(-1)" class="px-3 py-1.5 rounded-lg bg-slate-700 text-slate-100"><i class="fa-solid fa-chevron-left"></i></button>
+          <div class="flex-1 text-center">
+            <div class="text-base font-bold ${f.valid < now ? 'text-slate-300' : 'text-indigo-200'}">${cwKstLabel(f.valid)} <span class="text-xs font-normal text-slate-400">${f.valid < now - 3600e3 ? '(지난 시각)' : ''}</span></div>
+            <div class="text-[10px] text-slate-500">기준 ${cwKstLabel(f.base)} 발표 · +${f.step}시간</div>
+          </div>
+          <button type="button" onclick="cwMove(1)" class="px-3 py-1.5 rounded-lg bg-slate-700 text-slate-100"><i class="fa-solid fa-chevron-right"></i></button>
+        </div>
+        <input type="range" min="0" max="${cwState.frames.length - 1}" value="${cwState.idx}" oninput="cwGo(this.value)" class="w-full mb-1">
+        <div class="flex justify-between text-[10px] text-slate-500 mb-2"><span>${cwKstLabel(cwState.frames[0].valid)}</span><button type="button" onclick="cwGo(${nowIdx})" class="text-indigo-300 underline">지금</button><span>${cwKstLabel(cwState.frames[cwState.frames.length - 1].valid)}</span></div>
+        <div class="relative w-full rounded-lg overflow-hidden border border-slate-700 bg-white min-h-[200px]">
+          <img src="${cwUrl(cwState.kind, f.base, f.step)}" alt="연안 파랑도" class="block w-full" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'py-10 text-center text-sm text-red-400',textContent:'이 시각 그림이 아직 없습니다'}))">
+        </div>
+        <div class="mt-1 text-[10px] text-slate-500">자료: 기상청 날씨누리 연안 수치파랑도(광주청, KIM CoWW3). 3시간 간격, 과거 1일 ~ 4일 뒤.</div>`;
+      // 앞뒤 그림 미리 받아 두기
+      [cwState.idx - 1, cwState.idx + 1].forEach(i => { const fr = cwState.frames[i]; if (fr) new Image().src = cwUrl(cwState.kind, fr.base, fr.step); });
+    }
+    // 시간만 바뀔 때는 창을 다시 그리지 않고 글자와 그림만 바꿔 깜박임을 없앤다
+    const cwCache = {};
+    function cwPreloadAll() {
+      cwState.frames.forEach(fr => { const u = cwUrl(cwState.kind, fr.base, fr.step); if (!cwCache[u]) { const im = new Image(); im.src = u; cwCache[u] = im; } });
+    }
+    function cwUpdate() {
+      const body = document.getElementById('cw-body');
+      const img = body?.querySelector('img');
+      if (!body || !img) return cwRender();
+      const f = cwState.frames[cwState.idx];
+      const now = Date.now();
+      const t = body.querySelector('.text-base');
+      t.className = `text-base font-bold ${f.valid < now ? 'text-slate-300' : 'text-indigo-200'}`;
+      t.innerHTML = `${cwKstLabel(f.valid)} <span class="text-xs font-normal text-slate-400">${f.valid < now - 3600e3 ? '(지난 시각)' : ''}</span>`;
+      body.querySelector('.text-\\[10px\\]').textContent = `기준 ${cwKstLabel(f.base)} 발표 · +${f.step}시간`;
+      const range = body.querySelector('input[type=range]');
+      if (Number(range.value) !== cwState.idx) range.value = cwState.idx;
+      const u = cwUrl(cwState.kind, f.base, f.step);
+      const pre = cwCache[u] || Object.assign(new Image(), { src: u });
+      cwCache[u] = pre;
+      const swap = () => { if (cwUrl(cwState.kind, cwState.frames[cwState.idx].base, cwState.frames[cwState.idx].step) === u) img.src = u; };
+      if (pre.complete && pre.naturalWidth) swap(); else pre.onload = swap;
+    }
+    window.cwMove = d => { cwState.idx = Math.max(0, Math.min(cwState.frames.length - 1, cwState.idx + d)); cwUpdate(); };
+    window.cwGo = i => { cwState.idx = Number(i); cwUpdate(); };
+    window.cwSetKind = k => { cwState.kind = k; cwRender(); cwPreloadAll(); };
+    async function openCoastalWaveViewer() {
+      showModal('연안 파랑도 (광주청)', '<div id="cw-body"><div class="py-8 text-center text-sm text-slate-400">최신 발표 시각 찾는 중...</div></div>');
+      const latest = await cwFindLatestBase();
+      const body = document.getElementById('cw-body');
+      if (!latest) { if (body) body.innerHTML = '<div class="py-8 text-center text-sm text-red-300">기상청 파랑도를 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.</div>'; return; }
+      cwState.latestBase = latest;
+      cwState.frames = cwBuildFrames(latest);
+      const now = Date.now();
+      cwState.idx = cwState.frames.reduce((bi, fr, i) => Math.abs(fr.valid - now) < Math.abs(cwState.frames[bi].valid - now) ? i : bi, 0);
+      cwRender();
+      cwPreloadAll();
+    }
+    window.openCoastalWaveViewer = openCoastalWaveViewer;
     // 해구 예측: 먼저 지도 그림을 보여 주고, 분홍 칸을 누르면 그 소해구 예측표를 연다
     const MARINE_ZONE_NAMES = { '211-6': '동서거차 죽도부근', '212-4': '하조도 독거군도', '212-1': '진도 가사', '204-8': '우수영 장산', '204-7': '상태 하의도' };
     const MARINE_ZONE_BOXES = { '204-7': [38.12, 6.45, 24.75, 28.25], '204-8': [62.88, 6.45, 24.88, 28.25], '212-1': [38.12, 34.7, 24.75, 28.37], '211-6': [13.12, 63.07, 25, 28.14], '212-4': [38.12, 63.07, 24.75, 28.14] };
