@@ -7379,9 +7379,14 @@ const DATASETS = [
                 <i class="fa-solid fa-rotate-right"></i>
               </button>
             </div>
-            <button id="kma-scenario-btn" class="mb-3 w-full inline-flex items-center justify-center gap-2 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2.5 text-sm font-semibold text-sky-200 hover:bg-sky-500/20">
-              <i class="fa-solid fa-file-lines"></i> 기상청 시나리오
-            </button>
+            <div class="mb-3 grid grid-cols-2 gap-2">
+              <button id="kma-scenario-btn" class="inline-flex items-center justify-center gap-2 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2.5 text-sm font-semibold text-sky-200 hover:bg-sky-500/20">
+                <i class="fa-solid fa-file-lines"></i> 기상청 시나리오
+              </button>
+              <button id="marine-zone-btn" class="inline-flex items-center justify-center gap-2 rounded-xl border border-teal-400/30 bg-teal-500/10 px-3 py-2.5 text-sm font-semibold text-teal-200 hover:bg-teal-500/20">
+                <i class="fa-solid fa-water"></i> 해구 예측
+              </button>
+            </div>
             <div class="flex items-center gap-2 mb-2">
               <div id="weather-summary-status" class="flex-1"></div>
               <button id="push-notify-btn" class="shrink-0 p-2 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 transition hidden" title="특보 알림 설정">
@@ -7928,6 +7933,106 @@ case 'ship-detail-section':
       modalContainer.classList.add('modal-enter');
       modalContent.classList.add('fade-in');
     }
+    // 해구 예측: 먼저 지도 그림을 보여 주고, 분홍 칸을 누르면 그 소해구 예측표를 연다
+    const MARINE_ZONE_NAMES = { '211-6': '동서거차 죽도부근', '212-4': '하조도 독거군도', '212-1': '진도 가사', '204-8': '우수영 장산', '204-7': '상태 하의도' };
+    const MARINE_ZONE_BOXES = { '204-7': [38.12, 6.45, 24.75, 28.25], '204-8': [62.88, 6.45, 24.88, 28.25], '212-1': [38.12, 34.7, 24.75, 28.37], '211-6': [13.12, 63.07, 25, 28.14], '212-4': [38.12, 63.07, 24.75, 28.14] };
+    function openMarineZoneMap() {
+      const boxes = Object.entries(MARINE_ZONE_BOXES).map(([z, [l, t, w, h]]) =>
+        `<button onclick="openMarineZoneForecast('${z}')" aria-label="${z} 예측 보기" class="absolute rounded-sm hover:bg-white/20 active:bg-white/30" style="left:${l}%;top:${t}%;width:${w}%;height:${h}%"></button>`).join('');
+      showModal('해구 예측 (기상청)', `
+        <div class="text-[12px] text-slate-300 mb-2">분홍색 칸을 누르면 그 해구의 예측(파고·풍속·풍향·파향)이 나옵니다.</div>
+        <div class="relative w-full rounded-lg overflow-hidden border border-slate-700">
+          <img src="./assets/manuals/marine-zones.jpg?v=20261214" alt="소해구 지도" class="block w-full">
+          ${boxes}
+        </div>
+        <div class="mt-1 text-[10px] text-slate-500">지도 © OpenStreetMap</div>`);
+    }
+    window.openMarineZoneMap = openMarineZoneMap;
+    // 해구 예측: 기상청 소해구 예측 3시간 간격, 지금 기준 12시간 전 ~ 최대 75시간 뒤 (서버 fetch-marine-zone이 매시 저장)
+    async function openMarineZoneForecast(zone = '211-6') {
+      showModal('해구 예측 (기상청)', '<div class="py-8 text-center text-sm text-slate-400">불러오는 중...</div>');
+      try {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/external_api_cache?id=eq.kma-marine-zone&select=payload`, {
+          headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }, cache: 'no-store'
+        });
+        const payload = (await res.json())?.[0]?.payload;
+        if (!payload?.rows?.length) throw new Error('자료 없음');
+        const dirs = ['북', '북북동', '북동', '동북동', '동', '동남동', '남동', '남남동', '남', '남남서', '남서', '서남서', '서', '서북서', '북서', '북북서'];
+        const dirText = (d) => Number.isFinite(d) && d >= 0 ? dirs[Math.round(d / 22.5) % 16] : '-';
+        const arrow = (d) => Number.isFinite(d) && d >= 0 ? `<i class="fa-solid fa-arrow-down text-[10px] text-slate-400" style="transform:rotate(${d}deg)"></i>` : '';
+        const utcMs = (u) => Date.UTC(+u.slice(0, 4), +u.slice(4, 6) - 1, +u.slice(6, 8), +u.slice(8, 10));
+        const kstOf = (ms) => new Date(ms + 9 * 3600e3);
+        const nowMs = Date.now();
+        const rows = payload.rows.filter((r) => r.zone === zone)
+          .map((r) => ({ ...r, ms: utcMs(String(r.ef)) }))
+          .filter((r) => r.ms >= nowMs - 12 * 3600e3 && r.ms <= nowMs + 75 * 3600e3)
+          .sort((a, b) => a.ms - b.ms);
+        if (!rows.length) throw new Error('표시할 자료 없음');
+        const COL = 52, LABEL = 64, n = rows.length, W = n * COL;
+        const nowIdx = rows.findIndex((r) => r.ms > nowMs);
+        const isPast = (r) => r.ms <= nowMs;
+        const WD = ['일', '월', '화', '수', '목', '금', '토'];
+        const isDayStart = (i) => i > 0 && kstOf(rows[i].ms).getUTCDate() !== kstOf(rows[i - 1].ms).getUTCDate();
+        const sepStyle = (i) => isDayStart(i) ? 'border-left:2px solid #94a3b8;' : '';
+        // 그래프 (파고 = 막대, 풍속 = 선), 열 너비를 표와 같게 맞춤
+        const H = 130, top = 18, bottom = 26, ph = H - top - bottom;
+        const maxWh = Math.max(1, ...rows.map((r) => r.wh || 0)) * 1.2;
+        const maxWs = Math.max(5, ...rows.map((r) => r.ws || 0)) * 1.2;
+        const x = (i) => i * COL + COL / 2;
+        const yWh = (v) => top + ph - (v / maxWh) * ph;
+        const yWs = (v) => top + ph - (v / maxWs) * ph;
+        const nowX = nowIdx === -1 ? W : nowIdx === 0 ? 0 : x(nowIdx - 1) + ((nowMs - rows[nowIdx - 1].ms) / (rows[nowIdx].ms - rows[nowIdx - 1].ms)) * COL;
+        const bars = rows.map((r, i) => `<rect x="${x(i) - 9}" y="${yWh(r.wh)}" width="18" height="${top + ph - yWh(r.wh)}" rx="2" fill="${r.wh >= 3 ? '#f87171' : r.wh >= 2 ? '#fbbf24' : '#2dd4bf'}" opacity="${isPast(r) ? 0.45 : 0.85}"/>
+          <text x="${x(i)}" y="${top + ph + 12}" text-anchor="middle" font-size="10" font-weight="700" fill="#5eead4">${r.wh.toFixed(1)}m</text>`).join('');
+        const line = rows.map((r, i) => `${i ? 'L' : 'M'}${x(i)},${yWs(r.ws)}`).join(' ');
+        const dots = rows.map((r, i) => `<circle cx="${x(i)}" cy="${yWs(r.ws)}" r="2.5" fill="#fde68a"/>
+          <text x="${x(i)}" y="${yWs(r.ws) - 5}" text-anchor="middle" font-size="10" font-weight="700" fill="#fde68a" stroke="#0f172a" stroke-width="3" paint-order="stroke">${r.ws.toFixed(1)}</text>`).join('');
+        const svg = `<svg width="${W}" height="${H}" style="display:block">
+          <line x1="0" x2="${W}" y1="${top + ph}" y2="${top + ph}" stroke="#334155"/>
+          ${bars}
+          <path d="${line}" fill="none" stroke="#fde68a" stroke-width="2"/>${dots}
+          ${rows.map((r, i) => isDayStart(i) ? `<line x1="${i * COL}" x2="${i * COL}" y1="0" y2="${H}" stroke="#94a3b8" stroke-width="2"/>` : '').join('')}
+          <line x1="${nowX}" x2="${nowX}" y1="0" y2="${H}" stroke="#f472b6" stroke-dasharray="3 3"/>
+          <text x="${Math.min(Math.max(nowX + 3, 2), W - 24)}" y="${H - 4}" font-size="9" fill="#f472b6">지금</text>
+        </svg>`;
+        let lastDay = '';
+        const timeCells = rows.map((r, i) => {
+          const k = kstOf(r.ms);
+          const day = `${k.getUTCMonth() + 1}/${k.getUTCDate()}(${WD[k.getUTCDay()]})`;
+          const d = day !== lastDay ? `<div class="text-[10px] font-bold text-sky-300 whitespace-nowrap">${day}</div>` : '<div class="text-[10px]">&nbsp;</div>';
+          lastDay = day;
+          return `<td class="py-1 ${isPast(r) ? 'text-slate-500' : 'text-slate-200'}" style="width:${COL}px;min-width:${COL}px;${sepStyle(i)}">${d}${String(k.getUTCHours()).padStart(2, '0')}시</td>`;
+        }).join('');
+        const cells = (fn) => rows.map((r, i) => `<td class="py-1.5 whitespace-nowrap ${isPast(r) ? 'opacity-50' : ''}" style="width:${COL}px;min-width:${COL}px;${sepStyle(i)}">${fn(r)}</td>`).join('');
+        const whCls = (v) => v >= 3 ? 'text-red-300 font-bold' : v >= 2 ? 'text-amber-300 font-semibold' : 'text-white';
+        const wsCls = (v) => v >= 14 ? 'text-red-300 font-bold' : v >= 10 ? 'text-amber-300 font-semibold' : 'text-white';
+        const head = (t) => `<th class="sticky left-0 z-10 bg-slate-900 text-left text-[11px] font-semibold text-slate-400 px-1" style="width:${LABEL}px;min-width:${LABEL}px">${t}</th>`;
+        const tab = (z) => `<button onclick="openMarineZoneForecast('${z}')" class="rounded-lg px-1 py-2 text-xs font-semibold ${z === zone ? 'bg-teal-500/30 text-teal-100 border border-teal-400/50' : 'bg-slate-800 text-slate-300 border border-slate-700'}"><div>${z}</div><div class="text-[9px] font-normal leading-tight opacity-80">${MARINE_ZONE_NAMES[z] || ''}</div></button>`;
+        const fcK = kstOf(utcMs(String(payload.tmaFc)));
+        const fcText = `${fcK.getUTCMonth() + 1}/${fcK.getUTCDate()} ${String(fcK.getUTCHours()).padStart(2, '0')}시 발표`;
+        showModal('해구 예측 (기상청)', `
+          <button onclick="openMarineZoneMap()" class="mb-2 text-xs text-teal-300 hover:text-teal-100"><i class="fa-solid fa-map"></i> 지도로 돌아가기</button>
+          <div class="grid grid-cols-5 gap-1 mb-3">${['211-6', '212-4', '212-1', '204-8', '204-7'].map(tab).join('')}</div>
+          <div class="text-[11px] text-slate-400 mb-2">소해구 ${zone} ${MARINE_ZONE_NAMES[zone] || ''} · ${fcText} · 12시간 전 ~ 최대 75시간 뒤 (흐린 칸은 지난 시각)</div>
+          <div id="marine-zone-scroll" class="overflow-x-auto">
+            <table class="text-[12px] text-center border-collapse" style="table-layout:fixed">
+              <tr>${head('시각')}${timeCells}</tr>
+              <tr class="border-t border-slate-700">${head('풍향')}${cells((r) => `${arrow(r.wd)}<div class="text-[11px]">${dirText(r.wd)}</div>`)}</tr>
+              <tr class="border-t border-slate-700">${head('풍속(m/s)')}${cells((r) => `<span class="${wsCls(r.ws)}">${r.ws.toFixed(1)}</span>`)}</tr>
+              <tr class="border-t border-slate-700">${head('파고(m)')}${cells((r) => `<span class="${whCls(r.wh)}">${r.wh.toFixed(1)}</span>`)}</tr>
+              <tr class="border-t border-slate-700">${head('파향')}${cells((r) => `${arrow(r.wvdr)}<div class="text-[11px]">${dirText(r.wvdr)}</div>`)}</tr>
+              <tr class="border-t border-slate-700">${head('<span class="text-teal-300">■ 파고</span><br><span class="text-amber-200">— 풍속</span>')}<td colspan="${n}" style="padding:0">${svg}</td></tr>
+            </table>
+          </div>
+          <div class="mt-2 text-[11px] text-slate-500">옆으로 밀어서 보기 · 화살표는 불어 가는 방향, 글자는 불어 오는 방향</div>`);
+        // 처음엔 '지금' 위치가 보이도록 스크롤
+        const sc = document.getElementById('marine-zone-scroll');
+        if (sc) setTimeout(() => { sc.scrollLeft = Math.max(0, LABEL + nowX - sc.clientWidth / 2); }, 50);
+      } catch (e) {
+        showModal('해구 예측 (기상청)', `<div class="py-8 text-center text-sm text-red-300">불러오지 못했습니다 (${escapeHtml(String(e.message || e))})</div>`);
+      }
+    }
+    window.openMarineZoneForecast = openMarineZoneForecast;
     // 기상청 시나리오: 해양 위험기상 상세정보의 '풍랑특보 예상 시나리오' 표 (폰 Claude가 kma_wind_scenario에 등록)
     async function openKmaScenario() {
       showModal('기상청 풍랑특보 예상 시나리오', '<div class="py-8 text-center text-sm text-slate-400">불러오는 중...</div>');
@@ -8544,6 +8649,10 @@ case 'ship-detail-section':
       }
       if (target.id === 'kma-scenario-btn') {
         openKmaScenario();
+        return;
+      }
+      if (target.id === 'marine-zone-btn') {
+        openMarineZoneMap();
         return;
       }
       if (target.id === 'weather-overview-refresh-btn') {
