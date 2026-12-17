@@ -1173,18 +1173,43 @@ const COMPANY_PROFILES = {
       { shipName: '섬사랑9호', mainCaptain: '김용수', reliefCaptains: ['김기현'], reliefPeriods: [] }
     ],
   },
+  '4567': {
+    id: 'company-haejin',
+    name: '해진해운',
+    appTitle: '진도통합관리시스템',
+    tabs: ['날씨', '조석표', '운항관리자 근무표', '선사 근무표'],
+    tabSections: ['weather-section', 'tide-section', 'duty-schedule-section', 'vessel-schedule-section'],
+    captainDocId: 'captainDutyData_haejin',
+    captainRows: [
+      { shipName: '해진고속카페리', mainCaptain: '김성민', reliefCaptains: [], reliefPeriods: [] }
+    ],
+  },
+  '5678': {
+    id: 'company-hl',
+    name: '에이치엘',
+    appTitle: '진도통합관리시스템',
+    tabs: ['날씨', '조석표', '운항관리자 근무표', '선사 근무표'],
+    tabSections: ['weather-section', 'tide-section', 'duty-schedule-section', 'vessel-schedule-section'],
+    captainDocId: 'captainDutyData_hallim',
+    captainRows: [
+      { shipName: '한림페리11호', mainCaptain: '이수행', reliefCaptains: ['김종현'], reliefPeriods: [] }
+    ],
+  },
   // 다른 선사 비밀번호는 여기에 추가
-  // '5678': { id: 'company-b', name: '선사명', appTitle: '진도통합관리시스템', tabs: [...], tabSections: [...] },
+  // '0000': { id: 'company-b', name: '선사명', appTitle: '진도통합관리시스템', tabs: [...], tabSections: [...] },
 };
 let currentCompanyProfile = null;
+// 선박별 정기 휴항: 해당 월(months)의 해당 요일(0=일 … 6=토)은 선장 근무표에 '휴항'으로 표시
+const CAPTAIN_DUTY_CLOSED_RULES = {
+  '해진고속카페리': { months: [12, 1, 2], weekdays: [0, 6] }
+};
 // 운항관리자 근무표 날짜 팝업에 나오는 전체 선사 선장 근무표 (선사 페이지가 없는 곳은 기본값만 표시)
 const CAPTAIN_DUTY_COMPANIES = [
   { name: '서진도농협', captainDocId: 'captainDutyData', captainRows: COMPANY_PROFILES['1234'].captainRows },
   { name: '해광운수', captainDocId: 'captainDutyData_haegwang', captainRows: COMPANY_PROFILES['7890'].captainRows },
-  // TODO: 한림·산타모니카 선사 페이지(비밀번호) 만들 때 COMPANY_PROFILES에 같은 captainDocId로 추가
-  { name: '한림', captainDocId: 'captainDutyData_hallim', captainRows: [
-    { shipName: '한림페리11호', mainCaptain: '미정', reliefCaptains: [], reliefPeriods: [] }
-  ] },
+  { name: '에이치엘', captainDocId: 'captainDutyData_hallim', captainRows: COMPANY_PROFILES['5678'].captainRows },
+  { name: '해진해운', captainDocId: 'captainDutyData_haejin', captainRows: COMPANY_PROFILES['4567'].captainRows },
+  // TODO: 산타모니카 선사 페이지(비밀번호) 만들 때 COMPANY_PROFILES에 같은 captainDocId로 추가
   { name: '산타모니카', captainDocId: 'captainDutyData_santamonica', captainRows: [
     { shipName: '산타모니카', mainCaptain: '미정', reliefCaptains: [], reliefPeriods: [] }
   ] }
@@ -6171,11 +6196,20 @@ const DATASETS = [
       return Boolean(getCaptainDutyReliefPeriod(row, day));
     }
 
-    function getCaptainDutyNameForDay(row, day) {
+    function isCaptainDutyClosedDay(row, yearMonth, day) {
+      const rule = CAPTAIN_DUTY_CLOSED_RULES[row?.shipName];
+      const [year, month] = String(yearMonth || '').split('-').map(Number);
+      if (!rule || !year || !month) return false;
+      return rule.months.includes(month) && rule.weekdays.includes(new Date(year, month - 1, day).getDay());
+    }
+
+    // yearMonth를 넘기면 정기 휴항일은 '휴항'을 돌려준다 (그 날짜에 선장을 직접 배정했으면 배정이 우선)
+    function getCaptainDutyNameForDay(row, day, yearMonth = '') {
       const dayKey = String(day);
       if (row?.dailyAssignments && Object.prototype.hasOwnProperty.call(row.dailyAssignments, dayKey)) {
         return row.dailyAssignments[dayKey] || row.mainCaptain || '-';
       }
+      if (isCaptainDutyClosedDay(row, yearMonth, day)) return '휴항';
       const reliefPeriod = getCaptainDutyReliefPeriod(row, day);
       return reliefPeriod?.captain || row.mainCaptain || '-';
     }
@@ -6265,9 +6299,10 @@ const DATASETS = [
         const isToday = isCurrentMonth && day === now.getDate();
         const assignments = allCompanies ? '' : config.rows.map((row, rowIndex) => {
           const color = shipColors[rowIndex % shipColors.length];
-          const captain = getCaptainDutyNameForDay(row, day);
-          const isRelief = captain !== row.mainCaptain;
-          return `<span class="captain-duty-assignment${isRelief ? ' is-relief' : ''}" style="--captain-color:${color}">
+          const captain = getCaptainDutyNameForDay(row, day, config.yearMonth);
+          const isClosed = captain === '휴항';
+          const isRelief = !isClosed && captain !== row.mainCaptain;
+          return `<span class="captain-duty-assignment${isRelief ? ' is-relief' : ''}" style="--captain-color:${isClosed ? '#64748b' : color}${isClosed ? ';opacity:.65' : ''}">
             <span class="captain-duty-assignment-ship">${escapeHtml(row.shipName)}</span>
             <span class="captain-duty-assignment-name">${escapeHtml(captain)}</span>
           </span>`;
@@ -6335,14 +6370,15 @@ const DATASETS = [
     function buildAllCaptainDutyTableHtml(year, month, day) {
       const yearMonth = `${year}-${String(month).padStart(2, '0')}`;
       const rows = getAllCompaniesCaptainDutyConfig(yearMonth).rows.map((row) => {
-        const captain = getCaptainDutyNameForDay(row, day) || '미정';
-        const unset = captain === '미정';
+        const captain = getCaptainDutyNameForDay(row, day, yearMonth) || '미정';
+        const closed = captain === '휴항';
+        const unset = closed || captain === '미정';
         const relief = !unset && captain !== row.mainCaptain;
         return `<tr class="border-t border-slate-700">
           <td class="px-3 py-2 font-bold text-white whitespace-nowrap">${escapeHtml(row.shipName)}</td>
           <td class="px-3 py-2 text-slate-400 whitespace-nowrap">${escapeHtml(row.companyName || '')}</td>
           <td class="px-3 py-2 font-black whitespace-nowrap ${unset ? 'text-slate-500' : relief ? 'text-rose-200' : 'text-cyan-100'}">${escapeHtml(captain)}</td>
-          <td class="px-3 py-2 text-xs whitespace-nowrap ${unset ? 'text-slate-500' : relief ? 'text-rose-300' : 'text-cyan-300'}">${unset ? '미등록' : relief ? '예비' : '본선'}</td>
+          <td class="px-3 py-2 text-xs whitespace-nowrap ${unset ? 'text-slate-500' : relief ? 'text-rose-300' : 'text-cyan-300'}">${closed ? '휴항' : unset ? '미등록' : relief ? '예비' : '본선'}</td>
         </tr>`;
       }).join('');
       return `<div class="overflow-x-auto rounded-xl border border-slate-700">
