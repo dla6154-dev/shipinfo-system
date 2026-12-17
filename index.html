@@ -9255,10 +9255,9 @@ case 'ship-detail-section':
           const isToday = today.getFullYear() === year && today.getMonth() + 1 === month && today.getDate() === d;
           const tripSlot = [dayData.a, dayData.b].find(x => x && x.trip && !x.leave && x.worker);
           if (tripSlot) {
-            const k = `${tripSlot.worker}|${dayData.note || '출장'}`;
+            const k = `${tripSlot.worker}|출장`; // 비고(메모) 내용은 표시하지 않는다
             (tripNotes[k] = tripNotes[k] || []).push(d);
           }
-          const note = dayData.note && !tripSlot ? `<div class="duty-cal-note">${escapeHtml(dayData.note)}</div>` : '';
 
           const aHtml = renderWorker(dayData.a);
           const bHtml = renderWorker(dayData.b);
@@ -9267,7 +9266,6 @@ case 'ship-detail-section':
             <span class="duty-cal-day${isSun ? ' duty-cal-day-sun' : isSat ? ' duty-cal-day-sat' : ''}">${d}일</span>
             ${aHtml ? `<div class="duty-cal-shift"><span class="duty-shift-label duty-shift-a">A</span>${aHtml}</div>` : ''}
             ${bHtml ? `<div class="duty-cal-shift"><span class="duty-shift-label duty-shift-b">B</span>${bHtml}</div>` : ''}
-            ${note}
           </button>`;
         }
 
