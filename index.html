@@ -5311,7 +5311,7 @@ const DATASETS = [
 
     function tideEntriesToCards(entries, now, options = {}) {
       const STATION_ORDER = ['목포','암태','향화','옥도','서망','계마'];
-      const DISPLAY_STATION_ORDER = ['서망','진도옥도','쉬미','서거차도'];
+      const DISPLAY_STATION_ORDER = TIDE_STATIONS_LIST;
       const byStation = {};
       for (const e of entries) {
         if (!byStation[e.stationName]) byStation[e.stationName] = [];
@@ -5694,7 +5694,12 @@ const DATASETS = [
       }
     }
     /* ── 주간 조석 데이터 및 화면 ────────────────────────────────────── */
-    const TIDE_STATIONS_LIST = ['서망','진도옥도','쉬미','서거차도'];
+    const TIDE_STATIONS_LIST = ['서망','진도옥도','쉬미','서거차도','벽파진','하의도'];
+    // 조사원 예보 지점이 없는 곳은 가까운 지점 자료를 쓰고 기준 지점을 함께 표시
+    const TIDE_STATION_LABELS = {
+      '벽파진': { name: '우수영', basis: '벽파진 기준' },
+      '하의도': { name: '상태동리', basis: '하의도 기준' }
+    };
     let _tideMonthlyCache = {}; // 주간 조회에 필요한 월 단위 API 캐시
 
     // 조석은 천문 예측값이라 만료된 저장본도 그대로 사용
@@ -5876,9 +5881,9 @@ const DATASETS = [
         </div>`;
 
       const buildStationButtons = () => `
-        <div class="grid grid-cols-4 gap-1.5 sm:gap-2">
+        <div class="grid grid-cols-3 gap-1.5 sm:gap-2">
           ${TIDE_STATIONS_LIST.map(station => `
-            <button type="button" data-tide-station="${escapeHtml(station)}" class="rounded-xl border px-1.5 py-2.5 text-[11px] font-bold transition sm:px-3 sm:text-sm ${activeStation === station ? 'border-cyan-300 bg-cyan-400 text-slate-950' : 'border-slate-700 bg-slate-800/70 text-slate-300 hover:border-slate-500'}">${escapeHtml(station)}</button>
+            <button type="button" data-tide-station="${escapeHtml(station)}" class="rounded-xl border px-1.5 py-2.5 text-[11px] font-bold transition sm:px-3 sm:text-sm ${activeStation === station ? 'border-cyan-300 bg-cyan-400 text-slate-950' : 'border-slate-700 bg-slate-800/70 text-slate-300 hover:border-slate-500'}">${escapeHtml(TIDE_STATION_LABELS[station]?.name || station)}${TIDE_STATION_LABELS[station] ? `<span class="block text-[10px] font-semibold opacity-75">${escapeHtml(TIDE_STATION_LABELS[station].basis)}</span>` : ''}</button>
           `).join('')}
         </div>`;
 
