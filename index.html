@@ -1227,9 +1227,9 @@ const VISIBILITY_LIMIT_APP_URL = 'https://dla6154-dev.github.io/AUTO-BAND/';
 const SHIPINFO_FIXED_AREA_SELECTION_KEYS = ['S1231500', 'S2210500', 'S2211400', 'S1232210', 'S2211200', 'S1322100', 'S1323100', 'S2320400'];
 // 고를 수 있는 특보구역 [REG_ID, 이름] — 알림 서버 push_zones.py의 ZONES와 같은 목록
 const SHIPINFO_WARNING_ZONE_CANDIDATES = [
-  ['S1231300','전남북부서해앞바다'],['S2210300','전남북부서해앞바다 평수'],
-  ['S1231400','전남중부서해앞바다'],['S2211400','전남중부서해앞바다 앞평수'],['S2211300','전남중부서해앞바다 먼평수'],
-  ['S1231500','전남남부서해앞바다'],['S2210500','전남남부서해앞바다 평수'],
+  ['S1231300','전남광주북부서해앞바다'],['S2210300','전남광주북부서해앞바다 평수'],
+  ['S1231400','전남광주중부서해앞바다'],['S2211400','전남광주중부서해앞바다 앞평수'],['S2211300','전남광주중부서해앞바다 먼평수'],
+  ['S1231500','전남광주남부서해앞바다'],['S2210500','전남광주남부서해앞바다 평수'],
   ['S1232110','서해남부북쪽안쪽먼바다'],
   ['S1232210','서해남부남쪽안쪽먼바다'],['S2211200','조도부근 평수구역'],
   ['S1322100','남해서부서쪽먼바다'],['S2330100','추자도 연안바다'],
@@ -5049,7 +5049,27 @@ const DATASETS = [
       const currentRow = weatherSectionState.currentRowsBySelection.get(normalizedSelectionKey)
         || weatherSectionState.currentRowsBySelection.get(selectionKey);
       if (!currentRow) return;
-      showModal(`${currentRow.stationName} 최근 6시간`, buildWeatherHistoryModalContent(normalizedSelectionKey));
+      const title = `${currentRow.stationName} 최근 6시간`;
+      const content = () => buildWeatherHistoryModalContent(normalizedSelectionKey);
+      // 부이 기록은 이미 받아 둔 자료에 있고, 등대·등표·AWS 기록만 여기서 따로 읽는다
+      if (!/^[LA]:/.test(String(currentRow.observationType || ''))) {
+        showModal(title, content());
+        return;
+      }
+      const note = (text) => `<p id="weather-history-loading" data-key="${escapeHtml(normalizedSelectionKey)}" class="mb-3 text-sm text-slate-400">${text}</p>`;
+      const stillOpen = () => {
+        const el = document.getElementById('weather-history-loading');
+        return !!el && el.dataset.key === normalizedSelectionKey && !modalContainer.classList.contains('hidden');
+      };
+      showModal(title, note('지난 기록을 불러오는 중...') + content());
+      loadBoardHistory().then((history) => {
+        const merged = mergeWeatherHistoryCollections(Object.fromEntries(weatherSectionState.historyBySelection), history);
+        Object.entries(merged).forEach(([key, samples]) => weatherSectionState.historyBySelection.set(key, samples));
+        if (stillOpen()) modalBody.innerHTML = content();
+      }).catch((e) => {
+        console.warn('지난 관측 기록 불러오기 실패', e);
+        if (stillOpen()) document.getElementById('weather-history-loading').textContent = '지난 기록을 불러오지 못했습니다. 잠시 후 다시 눌러 주세요.';
+      });
     }
 
     function getWarningTone(level) {
@@ -6770,7 +6790,7 @@ const DATASETS = [
         const only = on && selectedZones.length === 1;
         return `<div class="flex items-center gap-2 rounded-lg px-2 py-1.5 ${on ? 'bg-emerald-500/10' : ''}">
           <button type="button" class="h-7 w-7 shrink-0 rounded-md border ${on ? 'border-emerald-400 bg-emerald-500/30 text-emerald-100' : 'border-slate-600 text-slate-400'} text-xs font-bold ${only ? 'opacity-40' : ''}" ${only ? 'disabled' : ''} data-zone-pick-toggle="${id}" aria-label="${escapeHtml(SHIPINFO_FIXED_AREA_LABELS[id])} ${on ? '빼기' : '추가'}">${on ? '✓' : '+'}</button>
-          <div class="min-w-0 flex-1 text-sm text-white truncate">${escapeHtml(SHIPINFO_FIXED_AREA_LABELS[id])}</div>
+          <div class="min-w-0 flex-1 text-sm leading-tight text-white break-keep">${escapeHtml(SHIPINFO_FIXED_AREA_LABELS[id])}</div>
           ${on ? `<button type="button" class="h-7 w-7 rounded-md border border-slate-600 text-slate-300 text-xs" ${idx === 0 ? 'disabled' : ''} data-zone-pick-move="${id}" data-dir="-1" aria-label="위로">▲</button>
           <button type="button" class="h-7 w-7 rounded-md border border-slate-600 text-slate-300 text-xs" ${idx === selectedZones.length - 1 ? 'disabled' : ''} data-zone-pick-move="${id}" data-dir="1" aria-label="아래로">▼</button>` : ''}
         </div>`;
@@ -6967,14 +6987,34 @@ const DATASETS = [
       };
 
       (historySnapshots || []).forEach((snapshot) => {
-        const sources = snapshot?.payload || {};
-        const nmpnt = sources['wb-nmpnt']?.payload;
-        const aws = sources['wb-aws']?.payload;
-        (nmpnt?.rows || []).forEach((row) => add(row, 'L:등대/등표'));
-        (aws?.rows || []).forEach((row) => add(row, 'A:AWS'));
-        Object.values(aws?.lh || {}).forEach((row) => add(row, 'L:등표'));
+        (snapshot?.nm || []).forEach((row) => add(row, 'L:등대/등표'));
+        (snapshot?.aws || []).forEach((row) => add(row, 'A:AWS'));
+        Object.values(snapshot?.lh || {}).forEach((row) => add(row, 'L:등표'));
       });
       return historyBySelection;
+    }
+
+    // 등대·AWS 6시간 기록은 용량이 커서 날씨 화면을 열 때가 아니라 지점 카드를 눌렀을 때만 읽는다 (5분간 재사용)
+    let boardHistoryLoadedAt = 0;
+    let boardHistoryPromise = null;
+    function loadBoardHistory() {
+      if (boardHistoryPromise && Date.now() - boardHistoryLoadedAt < 5 * 60 * 1000) return boardHistoryPromise;
+      boardHistoryLoadedAt = Date.now();
+      const url = new URL(`${SUPABASE_URL}/rest/v1/weather_board_history`);
+      url.searchParams.set('select', 'captured_at,nm:payload->wb-nmpnt->payload->rows,aws:payload->wb-aws->payload->rows,lh:payload->wb-aws->payload->lh');
+      url.searchParams.set('captured_at', `gte.${new Date(Date.now() - WEATHER_HISTORY_WINDOW_MS).toISOString()}`);
+      url.searchParams.set('order', 'captured_at.asc');
+      boardHistoryPromise = fetch(url.toString(), {
+        headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+        cache: 'no-store'
+      }).then((res) => {
+        if (!res.ok) throw new Error(`관측 기록 조회 실패 (${res.status})`);
+        return res.json();
+      }).then(buildFastWeatherHistory).catch((e) => {
+        boardHistoryPromise = null;
+        throw e;
+      });
+      return boardHistoryPromise;
     }
 
     async function loadWeatherSectionSummary(section, { bustCache = false } = {}) {
@@ -7025,9 +7065,11 @@ const DATASETS = [
         if (requestId !== weatherSectionRequestId) return;
 
         // 평수구역·연안바다는 wrn_now_data에 없어 서버가 통보문으로 계산한 상태(wrn_zone_status)로 채움
+        let subZoneStatus = [];
         try {
-          const subRes = await fetch(`${SUPABASE_URL}/rest/v1/wrn_zone_status?select=zone_id,warnings&parent_id=not.is.null`, fetchOptions);
+          const subRes = await fetch(`${SUPABASE_URL}/rest/v1/wrn_zone_status?select=zone_id,parent_id,warnings&parent_id=not.is.null`, fetchOptions);
           const subs = subRes.ok ? await subRes.json() : [];
+          if (Array.isArray(subs)) subZoneStatus = subs;
           const rows = areaData[0]?.payload?.rows;
           if (Array.isArray(subs) && subs.length && Array.isArray(rows)) {
             const subIds = new Set(subs.map(z => z.zone_id));
@@ -7043,17 +7085,43 @@ const DATASETS = [
           const kstNow = new Date(Date.now() + 9 * 3600 * 1000).toISOString();
           const nowDigits = kstNow.slice(0, 4) + kstNow.slice(5, 7) + kstNow.slice(8, 10) + kstNow.slice(11, 13) + kstNow.slice(14, 16);
           const since = new Date(Date.now() + 9 * 3600 * 1000 - 2 * 86400 * 1000).toISOString().slice(0, 10).replace(/-/g, '') + '0000';
-          const nRes = await fetch(`${SUPABASE_URL}/rest/v1/kma_wrn_notice?select=events&tm_fc=gte.${since}&events=neq.%5B%5D`, fetchOptions);
+          const sinceIso = new Date(Date.now() - 2 * 86400 * 1000).toISOString();
+          const [nRes, hRes] = await Promise.all([
+            fetch(`${SUPABASE_URL}/rest/v1/kma_wrn_notice?select=events&tm_fc=gte.${since}&events=neq.%5B%5D`, fetchOptions),
+            fetch(`${SUPABASE_URL}/rest/v1/wrn_zone_history?select=zone_id,before,after,created_at&created_at=gte.${sinceIso}&order=created_at.desc`, fetchOptions),
+          ]);
           const notices = nRes.ok ? await nRes.json() : [];
+          const history = hRes.ok ? await hRes.json() : [];
           const rows = areaData[0]?.payload?.rows;
           if (Array.isArray(rows)) {
-            notices.flatMap((n) => n.events || []).forEach((ev) => {
+            const events = notices.flatMap((n) => n.events || []);
+            // 해제 발표로 목록에서 빠지기 직전의 특보 (발표·발효 시각 표시용)
+            const removedWarning = (zoneId, wrn, lvl, fc) => {
+              const same = (w) => w.wrn === wrn && w.lvl === lvl;
+              const fcMs = Date.parse(`${fc.slice(0, 4)}-${fc.slice(4, 6)}-${fc.slice(6, 8)}T${fc.slice(8, 10)}:${fc.slice(10, 12)}:00+09:00`);
+              const h = history.find((x) => x.zone_id === zoneId && Date.parse(x.created_at) >= fcMs - 3600 * 1000
+                && (x.before || []).some(same) && !(x.after || []).some(same));
+              return h ? h.before.find(same) : null;
+            };
+            events.forEach((ev) => {
               if (!['base_release', 'release'].includes(ev.action) || !ev.zone_id) return;
               const fc = String(ev.tmFc || ''), ef = String(ev.tmEf || '');
               if (!/^\d{12}$/.test(fc) || !/^\d{12}$/.test(ef) || ef <= nowDigits) return; // 발표시각(tmFc)이 정각으로 적혀 실제보다 늦을 수 있어 발표시각은 보지 않음
               const lvl = ev.level === `${ev.wrn}경보` ? '경보' : ev.level === `${ev.wrn}주의보` ? '주의' : '';
               if (!lvl) return;
-              rows.push({ regId: ev.zone_id, wrn: ev.wrn, lvl, cmd: '해제', tmFc: fc, tmEf: ef });
+              const addRelease = (zoneId, before) => {
+                if (before) rows.push({ ...before, regId: zoneId });
+                rows.push({ regId: zoneId, wrn: ev.wrn, lvl, cmd: '해제', tmFc: fc, tmEf: ef });
+              };
+              addRelease(ev.zone_id, removedWarning(ev.zone_id, ev.wrn, lvl, fc));
+              if (ev.action !== 'base_release') return;
+              // 상위 해역이 해제되면 특보가 걸려 있던 평수구역·연안바다도 같은 시각까지 표시 (따로 먼저 해제된 구역은 제외)
+              subZoneStatus.filter((z) => z.parent_id === ev.zone_id).forEach((z) => {
+                const before = (z.warnings || []).find((w) => w.wrn === ev.wrn && w.lvl === lvl) || removedWarning(z.zone_id, ev.wrn, lvl, fc);
+                if (!before) return;
+                const releasedAlone = events.some((x) => x.zone_id === z.zone_id && x.action === 'release' && x.level === ev.level && String(x.tmFc) >= String(before.tmFc));
+                if (!releasedAlone) addRelease(z.zone_id, before);
+              });
             });
           }
         } catch (e) {
@@ -7068,18 +7136,12 @@ const DATASETS = [
         // 등대(해수부)·옥도 AWS 관측값도 운항 관측 지점으로 고를 수 있게 같은 모양으로 붙임
         if (querySnapshot) {
           try {
-            const historyUrl = new URL(`${SUPABASE_URL}/rest/v1/weather_board_history`);
-            historyUrl.searchParams.set('select', 'captured_at,payload');
-            historyUrl.searchParams.set('captured_at', `gte.${new Date(Date.now() - WEATHER_HISTORY_WINDOW_MS).toISOString()}`);
-            historyUrl.searchParams.set('order', 'captured_at.asc');
-            const [nmRes, awsRes, historyRes] = await Promise.all([
+            const [nmRes, awsRes] = await Promise.all([
               fetch(cacheUrl('wb-nmpnt'), fetchOptions),
               fetch(cacheUrl('wb-aws'), fetchOptions),
-              fetch(historyUrl.toString(), fetchOptions),
             ]);
             const nm = nmRes.ok ? (await nmRes.json())[0]?.payload : null;
             const aws = awsRes.ok ? (await awsRes.json())[0]?.payload : null;
-            const historySnapshots = historyRes.ok ? await historyRes.json() : [];
             const extra = [
               ...((nm?.rows) || []).map((r) => toWeatherBoardObservationRow(r, 'L:등대/등표')),
               ...((aws?.rows) || []).map((r) => toWeatherBoardObservationRow(r, 'A:AWS')),
@@ -7091,10 +7153,6 @@ const DATASETS = [
             querySnapshot = {
               ...querySnapshot,
               rows: [...baseRows.map((row) => extraById.get(String(row.stationId)) || row), ...extra.filter((row) => !have.has(String(row.stationId)))],
-              historyBySelection: mergeWeatherHistoryCollections(
-                querySnapshot.historyBySelection || {},
-                buildFastWeatherHistory(historySnapshots)
-              ),
             };
           } catch (e) {
             console.warn('등대·AWS 관측값 불러오기 실패', e);
