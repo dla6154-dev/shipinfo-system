@@ -3624,7 +3624,6 @@ function buildFerryOperationTodayPanel() {
     <div class="space-y-3">
       <div>
         <h3 class="text-2xl font-bold text-sky-300">오늘의 운항</h3>
-        <p class="mt-0.5 text-sm text-slate-400">통제·비운항은 API에서 자동으로 표시됩니다. 정상 항차를 누르면 검토로 바뀌고, 아래에서 통제·정상을 정하면 밴드 문구가 만들어집니다.</p>
       </div>
       ${notice ? `<p class="text-sm font-semibold ${ferryOperationTodayError && !ferryOperationTodayLoading ? 'text-amber-300' : 'text-slate-300'}">${notice}</p>` : ''}
       ${hasRows ? '<canvas id="ferry-op-today-canvas" class="block w-full rounded-2xl" style="max-width:640px;cursor:pointer;" role="img" aria-label="선박별 오늘의 운항"></canvas>' : ''}
