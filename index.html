@@ -1078,9 +1078,7 @@
         <div class="min-w-0">
           <p class="text-[11px] font-semibold uppercase tracking-[0.32em] text-fuchsia-300/80">MANUAL VIEW</p>
           <div class="mt-2 flex items-center gap-2">
-            <button id="fd-viewer-prev" type="button" aria-label="이전 지정표" class="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-600 text-cyan-300 hover:bg-slate-800"><i class="fa-solid fa-chevron-left"></i></button>
             <h2 id="timetable-viewer-title" class="text-lg font-bold text-white sm:text-xl"></h2>
-            <button id="fd-viewer-next" type="button" aria-label="다음 지정표" class="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-600 text-cyan-300 hover:bg-slate-800"><i class="fa-solid fa-chevron-right"></i></button>
           </div>
           <p id="timetable-viewer-description" class="mt-1 text-sm text-slate-400">두 손가락으로 확대/축소하고, 확대 후에는 한 손가락으로 이동할 수 있습니다.</p>
         </div>
@@ -1542,26 +1540,123 @@ function getTimetableViewerRoute(route, routeIndex) {
   };
 }
 
+// 현장업무 지정표 (2027. 1. 1. 개정본)
 const FIELD_DUTY_BOARDS = [
   {
     key: 'winter-november',
-    name: '현장업무 지정표 (동절기 11월)',
-    description: '',
-    image: './assets/manuals/field-duty-winter-nov.png?v=20261108'
+    name: '동절기 (11. 1. ~ 11. 30.)',
+    departures: [["해진고속카페리", "06:00, 09:00, 12:30, 15:00"], ["가사페리", "07:00, 11:30, 15:00"]],
+    modes: [
+      { label: "2인 근무", duties: [
+        { name: "조출A", start: '05:00 이전', end: '13:30', place: "우수영 출근", band: ["항행경보", "오전 기상상황부", "내일의 운항예보"], ships: [["우수영", "06:00", "해진고속카페리"], ["진도", "07:20", "새섬관매"], ["진도", "07:30", "한림페리11"], ["진도", "08:20", "새섬두레"], ["진도", "09:00", "섬사랑9"], ["진도", "09:30", "한림페리11"], ["진도", "10:30", "새섬두레"], ["진도", "11:10", "새섬관매"]] },
+        { name: "연장", start: '10:00 이전', end: '19:00', place: "우수영 출근", band: ["오후 기상상황부"], ships: [["쉬미", "11:30", "가사페리"], ["우수영", "12:30", "해진고속카페리"], ["진도", "14:00", "새섬두레"], ["진도", "14:50", "새섬관매"], ["진도", "16:00", "한림페리11"], ["진도", "17:00", "새섬두레"]] },
+      ] },
+      { label: "3인 근무", duties: [
+        { name: "조출A", start: '05:00 이전', end: '13:30', place: "우수영 출근", band: ["항행경보", "오전 기상상황부", "내일의 운항예보"], ships: [["우수영", "06:00", "해진고속카페리"], ["진도", "07:20", "새섬관매"], ["진도", "07:30", "한림페리11"], ["진도", "08:20", "새섬두레"], ["진도", "09:00", "섬사랑9"], ["진도", "09:30", "한림페리11"]] },
+        { name: "정상", start: '09:00 이전', end: '18:00', place: "진도 출근", band: ["오후 기상상황부"], ships: [["진도", "10:30", "새섬두레"], ["진도", "11:10", "새섬관매"], ["진도", "14:00", "새섬두레"], ["진도", "14:50", "새섬관매"]] },
+        { name: "연장", start: '10:00 이전', end: '19:00', place: "우수영 출근", band: [], ships: [["쉬미", "11:30", "가사페리"], ["우수영", "12:30", "해진고속카페리"], ["진도", "16:00", "한림페리11"], ["진도", "17:00", "새섬두레"]] },
+      ] },
+      { label: "3인 근무(쉬미)", duties: [
+        { name: "조출A", start: '05:00 이전', end: '13:30', place: "우수영 출근", band: ["항행경보", "오전 기상상황부", "내일의 운항예보"], ships: [["우수영", "06:00", "해진고속카페리"], ["진도", "07:20", "새섬관매"], ["진도", "07:30", "한림페리11"], ["진도", "08:20", "새섬두레"], ["진도", "09:00", "섬사랑9"]] },
+        { name: "조출B", start: '06:00 이전', end: '15:00', place: "우수영 출근", band: ["오후 기상상황부"], ships: [["쉬미", "07:00", "가사페리"], ["진도", "09:30", "한림페리11"], ["진도", "10:30", "새섬두레"], ["진도", "11:10", "새섬관매"]] },
+        { name: "연장", start: '10:00 이전', end: '19:00', place: "우수영 출근", band: [], ships: [["우수영", "12:30", "해진고속카페리"], ["진도", "14:00", "새섬두레"], ["진도", "14:50", "새섬관매"], ["진도", "16:00", "한림페리11"], ["진도", "17:00", "새섬두레"]] },
+      ] },
+    ]
   },
   {
     key: 'winter-december-february',
-    name: '현장업무 지정표 (동절기 12월-2월)',
-    description: '',
-    image: './assets/manuals/field-duty-winter-dec-feb.png?v=20261108'
+    name: '동절기 (12. 1. ~ 2. 28.)',
+    departures: [["해진고속카페리", "07:00, 09:40, 15:00"], ["가사페리", "07:00, 11:30, 15:00"]],
+    modes: [
+      { label: "2인 근무", duties: [
+        { name: "조출A", start: '06:00 이전', end: '15:00', place: "진도 출근", band: ["항행경보", "오전 기상상황부", "내일의 운항예보"], ships: [["진도", "07:20", "새섬관매"], ["진도", "07:30", "한림페리11"], ["진도", "08:20", "새섬두레"], ["진도", "09:00", "섬사랑9"], ["진도", "09:30", "한림페리11"], ["진도", "10:30", "새섬두레"], ["진도", "11:10", "새섬관매"], ["우수영", "15:00", "해진고속카페리"]] },
+        { name: "정상", start: '09:00 이전', end: '18:00', place: "우수영 출근", band: ["오후 기상상황부"], ships: [["우수영", "09:40", "해진고속카페리"], ["쉬미", "11:30", "가사페리"], ["진도", "14:00", "새섬두레"], ["진도", "14:50", "새섬관매"], ["진도", "16:00", "한림페리11"], ["진도", "17:00", "새섬두레"]] },
+      ] },
+      { label: "3인 근무", duties: [
+        { name: "조출A", start: '06:00 이전', end: '15:00', place: "진도 출근", band: ["항행경보", "오전 기상상황부", "CCTV 관리기록부", "내일의 운항예보"], ships: [["진도", "07:20", "새섬관매"], ["진도", "07:30", "한림페리11"], ["진도", "08:20", "새섬두레"], ["진도", "10:30", "새섬두레"]] },
+        { name: "조출B", start: '06:00 이전', end: '15:00', place: "우수영 출근", band: ["오후 기상상황부"], ships: [["우수영", "07:00", "해진고속카페리"], ["진도", "09:00", "섬사랑9"], ["진도", "09:30", "한림페리11"], ["진도", "11:10", "새섬관매"], ["우수영", "15:00", "해진고속카페리"]] },
+        { name: "정상", start: '09:00 이전', end: '18:00', place: "우수영 출근", band: [], ships: [["우수영", "09:40", "해진고속카페리"], ["쉬미", "11:30", "가사페리"], ["진도", "14:00", "새섬두레"], ["진도", "14:50", "새섬관매"], ["진도", "16:00", "한림페리11"], ["진도", "17:00", "새섬두레"]] },
+      ] },
+      { label: "3인 근무(쉬미)", duties: [
+        { name: "조출A", start: '06:00 이전', end: '15:00', place: "진도 출근", band: ["항행경보", "오전 기상상황부", "CCTV 관리기록부", "내일의 운항예보"], ships: [["진도", "07:20", "새섬관매"], ["진도", "07:30", "한림페리11"], ["진도", "08:20", "새섬두레"], ["진도", "09:30", "한림페리11"], ["진도", "10:30", "새섬두레"]] },
+        { name: "조출B", start: '06:00 이전', end: '15:00', place: "우수영 출근", band: ["오후 기상상황부"], ships: [["쉬미", "07:00", "가사페리"], ["진도", "09:00", "섬사랑9"], ["진도", "11:10", "새섬관매"], ["우수영", "15:00", "해진고속카페리"]] },
+        { name: "정상", start: '09:00 이전', end: '18:00', place: "우수영 출근", band: [], ships: [["우수영", "09:40", "해진고속카페리"], ["진도", "14:00", "새섬두레"], ["진도", "14:50", "새섬관매"], ["진도", "16:00", "한림페리11"], ["진도", "17:00", "새섬두레"]] },
+      ] },
+    ]
   },
   {
     key: 'summer',
-    name: '현장업무 지정표 (하절기 3월-10월)',
-    description: '',
-    image: './assets/manuals/field-duty-summer.png?v=20261108'
-  }
+    name: '하절기 (3. 1. ~ 10. 31.)',
+    departures: [["해진고속카페리", "06:00, 09:00, 12:30, 15:00"], ["가사페리", "07:00, 11:30, 16:00 / 15:00(3월, 10월)"]],
+    modes: [
+      { label: "2인 근무", duties: [
+        { name: "조출A", start: '05:00 이전', end: '13:30', place: "우수영 출근", band: ["항행경보", "오전 기상상황부", "내일의 운항예보"], ships: [["우수영", "06:00", "해진고속카페리"], ["진도", "07:30", "한림페리11"], ["진도", "08:15", "새섬관매"], ["진도", "08:20", "새섬두레"], ["진도", "09:00", "섬사랑9"], ["진도", "09:50", "한림페리11"], ["진도", "10:30", "새섬두레"], ["진도", "11:10", "새섬관매"], ["진도", "12:10", "새섬두레"]] },
+        { name: "연장", start: '10:00 이전', end: '19:00', place: "우수영 출근", band: ["오후 기상상황부"], ships: [["쉬미", "11:30", "가사페리"], ["우수영", "12:30", "해진고속카페리"], ["진도", "15:20", "새섬두레"], ["진도", "15:50", "새섬관매"], ["진도", "17:00", "한림페리11"], ["진도", "18:00", "새섬두레"]] },
+      ] },
+      { label: "3인 근무", duties: [
+        { name: "조출A", start: '05:00 이전', end: '13:30', place: "우수영 출근", band: ["항행경보", "오전 기상상황부", "내일의 운항예보"], ships: [["우수영", "06:00", "해진고속카페리"], ["진도", "07:30", "한림페리11"], ["진도", "08:15", "새섬관매"], ["진도", "08:20", "새섬두레"], ["진도", "09:00", "섬사랑9"], ["진도", "09:50", "한림페리11"]] },
+        { name: "정상", start: '09:00 이전', end: '18:00', place: "진도 출근", band: ["오후 기상상황부"], ships: [["진도", "10:30", "새섬두레"], ["진도", "11:10", "새섬관매"], ["진도", "12:10", "새섬두레"], ["진도", "15:20", "새섬두레"], ["진도", "15:50", "새섬관매"]] },
+        { name: "연장", start: '10:00 이전', end: '19:00', place: "우수영 출근", band: [], ships: [["쉬미", "11:30", "가사페리"], ["우수영", "12:30", "해진고속카페리"], ["진도", "17:00", "한림페리11"], ["진도", "18:00", "새섬두레"]] },
+      ] },
+      { label: "3인 근무(쉬미)", duties: [
+        { name: "조출A", start: '05:00 이전', end: '13:30', place: "우수영 출근", band: ["항행경보", "오전 기상상황부", "내일의 운항예보"], ships: [["우수영", "06:00", "해진고속카페리"], ["진도", "07:30", "한림페리11"], ["진도", "08:15", "새섬관매"], ["진도", "08:20", "새섬두레"], ["진도", "09:00", "섬사랑9"], ["진도", "09:50", "한림페리11"]] },
+        { name: "조출B", start: '06:00 이전', end: '15:00', place: "우수영 출근", band: ["오후 기상상황부"], ships: [["쉬미", "07:00", "가사페리"], ["진도", "10:30", "새섬두레"], ["진도", "11:10", "새섬관매"], ["진도", "12:10", "새섬두레"]] },
+        { name: "연장", start: '10:00 이전', end: '19:00', place: "우수영 출근", band: [], ships: [["우수영", "12:30", "해진고속카페리"], ["진도", "15:20", "새섬두레"], ["진도", "15:50", "새섬관매"], ["진도", "17:00", "한림페리11"], ["진도", "18:00", "새섬두레"]] },
+      ] },
+    ]
+  },
 ];
+
+let fieldDutyBoardIndex = null;
+let fieldDutyModeIndex = 0;
+
+function buildFieldDutySection() {
+  if (fieldDutyBoardIndex === null) fieldDutyBoardIndex = FIELD_DUTY_BOARDS.indexOf(getCurrentFieldDutyBoard());
+  const board = FIELD_DUTY_BOARDS[fieldDutyBoardIndex];
+  const mode = board.modes[fieldDutyModeIndex];
+  const cell = 'border border-slate-600 px-1.5 py-3 text-center align-middle';
+  const head = 'border border-slate-600 px-1 py-2 text-center font-bold text-cyan-200';
+  const arrow = (step, label, icon) => `<button type="button" class="field-duty-nav-btn h-11 w-11 shrink-0 rounded-full border border-slate-600 text-cyan-300 hover:bg-slate-700" data-fd-step="${step}" aria-label="${label}"><i class="fa-solid ${icon}"></i></button>`;
+  return `
+    <div class="flex items-center gap-4 mb-5">
+      <button class="back-btn" data-target="main-menu"><i class="fa-solid fa-arrow-left"></i></button>
+      <h2 class="text-2xl font-bold text-cyan-400">현장업무 지정표</h2>
+    </div>
+    <div class="max-w-3xl mx-auto">
+      <div class="flex items-center justify-between gap-2">
+        ${arrow(-1, '이전 기간', 'fa-chevron-left')}
+        <h3 class="text-center text-lg font-bold text-white">${board.name}</h3>
+        ${arrow(1, '다음 기간', 'fa-chevron-right')}
+      </div>
+      <div class="mt-4 grid grid-cols-3 gap-2">
+        ${board.modes.map((item, index) => `<button type="button" class="field-duty-mode-btn min-h-[44px] rounded-xl border px-1 text-sm font-semibold ${index === fieldDutyModeIndex ? 'border-cyan-400 bg-cyan-500/20 text-white' : 'border-slate-600 text-slate-300'}" data-fd-mode="${index}" aria-pressed="${index === fieldDutyModeIndex}">${item.label}</button>`).join('')}
+      </div>
+      <table class="mt-4 w-full border-collapse bg-slate-800 text-sm text-slate-100 sm:text-base" style="table-layout:fixed;word-break:keep-all;">
+        <colgroup><col style="width:26%"><col style="width:49%"><col style="width:25%"></colgroup>
+        <thead class="bg-slate-700/70"><tr>
+          <th class="${head}">근무자</th><th class="${head}">근무지 / 담당선박</th><th class="${head}">일일 업무<br><span class="text-xs">(BAND)</span></th>
+        </tr></thead>
+        <tbody>
+          ${mode.duties.map(duty => `<tr>
+            <td class="${cell}">
+              <div class="text-base font-bold text-cyan-300">${duty.name}</div>
+              <div class="mt-1 font-semibold">${duty.start}</div>
+              <div class="font-semibold">~ ${duty.end}</div>
+              <div class="mt-1 text-xs text-slate-300">${duty.place}</div>
+            </td>
+            <td class="border border-slate-600 px-1.5 py-2 align-middle">
+              ${duty.ships.map(([place, time, ship]) => `<div class="flex gap-1.5 py-0.5 leading-snug ${place === '진도' ? '' : 'font-bold text-amber-300'}"><span class="shrink-0" style="width:2.7em;">${place}</span><span class="shrink-0 tabular-nums">${time}</span><span class="min-w-0">${ship.replace('해진고속카페리', '해진고속<wbr>카페리')}</span></div>`).join('')}
+            </td>
+            <td class="${cell} text-xs sm:text-sm">${duty.band.map(item => `<div class="py-1">${item}</div>`).join('') || '-'}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      <div class="mt-4 rounded-xl border border-slate-700 bg-slate-800/60 px-4 py-3 text-sm text-slate-200">
+        <p class="font-bold text-slate-100">참고사항</p>
+        ${board.departures.map(([ship, times]) => `<p class="mt-1"><span class="font-semibold">${ship}</span> ${times}</p>`).join('')}
+      </div>
+    </div>`;
+}
 
 function getCurrentFieldDutyBoard(referenceDate = new Date()) {
   const month = referenceDate.getMonth() + 1;
@@ -8145,7 +8240,7 @@ const DATASETS = [
       sections[targetId]?.classList.remove('hidden');
       // 날씨·여객선 운항관리·조석표·선장근무표는 맨 위 '진도 운항관리' 머리글 없이 바로 내용
       const _appHeader = document.querySelector('#app-container header');
-      if (_appHeader) _appHeader.classList.toggle('hidden', ['weather-section','visibility-limit-section','tide-section','captain-duty-section'].includes(targetId));
+      if (_appHeader) _appHeader.classList.toggle('hidden', ['weather-section','visibility-limit-section','tide-section','captain-duty-section','field-duty-section'].includes(targetId));
       renderSection(targetId, params);
       // History API 연동: 뒤로가기(하드웨어) 지원
       if (!_historyNavigation) {
@@ -8419,34 +8514,7 @@ const DATASETS = [
 
         case 'field-duty-section':
           headerSubtitle.textContent = '현장업무 지정표';
-          section.innerHTML = `
-            <div class="flex items-center gap-4 mb-8">
-              <button class="back-btn" data-target="main-menu"><i class="fa-solid fa-arrow-left"></i></button>
-              <div>
-                <h2 class="text-2xl font-bold text-cyan-400">현장업무 지정표</h2>
-                <p class="text-sm text-slate-400 mt-1">시간표처럼 지정표 이미지를 눌러 전체화면으로 확인할 수 있습니다.</p>
-              </div>
-            </div>
-            ${(() => {
-              if (typeof window.__fdIdx !== 'number') window.__fdIdx = Math.max(0, FIELD_DUTY_BOARDS.indexOf(getCurrentFieldDutyBoard()));
-              const i = window.__fdIdx, board = FIELD_DUTY_BOARDS[i], n = FIELD_DUTY_BOARDS.length;
-              return `<div class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden max-w-3xl mx-auto">
-                <div class="px-3 py-3 border-b border-slate-700 flex items-center justify-between gap-2">
-                  <button type="button" class="field-duty-nav-btn h-10 w-10 shrink-0 rounded-full border border-slate-600 text-cyan-300 hover:bg-slate-700" data-fd-step="-1" aria-label="이전"><i class="fa-solid fa-chevron-left"></i></button>
-                  <div class="text-center min-w-0">
-                    <h3 class="text-lg sm:text-xl font-bold text-cyan-300">${board.name}</h3>
-                    <p class="text-xs text-slate-500 mt-1">${i + 1} / ${n}</p>
-                  </div>
-                  <button type="button" class="field-duty-nav-btn h-10 w-10 shrink-0 rounded-full border border-slate-600 text-cyan-300 hover:bg-slate-700" data-fd-step="1" aria-label="다음"><i class="fa-solid fa-chevron-right"></i></button>
-                </div>
-                <div class="p-4">
-                  <button type="button" class="field-duty-preview-btn w-full" data-field-duty-index="${i}" aria-label="${board.name} 전체화면 보기"><div class="rounded-2xl overflow-hidden border border-slate-700 bg-white">
-                    <img src="${board.image}" alt="${board.name}" class="w-full h-auto object-cover" />
-                  </div></button>
-                </div>
-              </div>`;
-            })()}
-            `;
+          section.innerHTML = buildFieldDutySection();
           break;
 
         case 'visibility-limit-section':
@@ -9196,18 +9264,6 @@ case 'ship-detail-section':
           timetableViewerActionBtn.classList.remove('inline-flex');
         }
       }
-      const fdIdx = FIELD_DUTY_BOARDS.indexOf(route);
-      ['fd-viewer-prev','fd-viewer-next'].forEach(id => {
-        const b = document.getElementById(id);
-        if (!b) return;
-        b.classList.toggle('hidden', fdIdx < 0);
-        b.classList.toggle('inline-flex', fdIdx >= 0);
-        b.onclick = fdIdx < 0 ? null : () => {
-          const n = FIELD_DUTY_BOARDS.length;
-          window.__fdIdx = (fdIdx + (id === 'fd-viewer-next' ? 1 : -1) + n) % n;
-          openTimetableViewer(FIELD_DUTY_BOARDS[window.__fdIdx]);
-        };
-      });
       timetableViewer.classList.remove('hidden');
       document.body.classList.add('timetable-viewer-open');
 
@@ -9610,16 +9666,15 @@ case 'ship-detail-section':
       const fieldDutyNavBtn = e.target.closest('.field-duty-nav-btn');
       if (fieldDutyNavBtn) {
         const n = FIELD_DUTY_BOARDS.length;
-        window.__fdIdx = ((window.__fdIdx || 0) + Number(fieldDutyNavBtn.dataset.fdStep) + n) % n;
+        fieldDutyBoardIndex = (fieldDutyBoardIndex + Number(fieldDutyNavBtn.dataset.fdStep) + n) % n;
         renderSection('field-duty-section');
         return;
       }
 
-      const fieldDutyPreviewBtn = e.target.closest('.field-duty-preview-btn');
-      if (fieldDutyPreviewBtn) {
-        const boardIndex = Number(fieldDutyPreviewBtn.dataset.fieldDutyIndex);
-        const board = FIELD_DUTY_BOARDS[boardIndex];
-        if (board) openTimetableViewer(board);
+      const fieldDutyModeBtn = e.target.closest('.field-duty-mode-btn');
+      if (fieldDutyModeBtn) {
+        fieldDutyModeIndex = Number(fieldDutyModeBtn.dataset.fdMode);
+        renderSection('field-duty-section');
         return;
       }
 
@@ -9754,7 +9809,8 @@ case 'ship-detail-section':
       if (target.id === 'weather-btn') switchView('weather-section');
       if (target.id === 'timetable-btn') switchView('timetable-section');
       if (target.id === 'field-duty-btn') {
-        openTimetableViewer(getCurrentFieldDutyBoard());
+        fieldDutyBoardIndex = null;
+        switchView('field-duty-section'); window.scrollTo(0, 0);
         return;
       }
       if (target.id === 'tide-btn') switchView('tide-section');
@@ -10299,7 +10355,7 @@ case 'ship-detail-section':
         openTimetableViewer(VISIBILITY_LIMIT_MANUAL);
       }
       if (viewerTarget === 'field-duty') {
-        openTimetableViewer(getCurrentFieldDutyBoard());
+        switchView('field-duty-section'); window.scrollTo(0, 0);
       }
     }
 
