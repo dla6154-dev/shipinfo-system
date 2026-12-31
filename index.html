@@ -3533,6 +3533,24 @@ function getFerryOperationTodayRows() {
   return cache?.date === getFerryOperationTodayString() ? cache : null;
 }
 
+// 목포센터 관할이지만 우리 항로와 일부 겹쳐 함께 안내하는 항로. 배가 날마다 바뀌어 항로 이름으로 찾고, 상태는 API 그대로 보여 준다
+const FERRY_OPERATION_TODAY_MOKPO_ROUTE = '목포-율목';
+function getFerryOperationTodayMokpoVoyages(rows) {
+  return dedupeVisibilityNoticeItems(rows.map((row) => normalizeVisibilityApiNoticeItem(row))
+    .filter((item) => item.routeName === FERRY_OPERATION_TODAY_MOKPO_ROUTE && item.sailTime && !isVisibilityNonOperatingItem(item)))
+    .sort((a, b) => ferryOperationTimeToMinutes(a.sailTime) - ferryOperationTimeToMinutes(b.sailTime))
+    .map((item) => {
+      const control = getFerryOperationTodayLegStatus(item) === 'control';
+      return {
+        time: formatFerryOperationApiTime(item.sailTime),
+        ship: item.shipName.replace(/호$/, ''),
+        route: `${item.departureName}→${item.arrivalName}`,
+        status: control ? 'control' : 'normal',
+        detail: control ? item.controlReason : ''
+      };
+    });
+}
+
 function drawFerryOperationTodayBoard() {
   const canvas = document.getElementById('ferry-op-today-canvas');
   const cache = getFerryOperationTodayRows();
@@ -3556,6 +3574,10 @@ function drawFerryOperationTodayBoard() {
     vessel.height = rowH + (vessel.notice ? noticeH : 0);
     gridBottom += vessel.height;
   });
+  // 맨 아래 목포센터 항로: 구분 띠 + 한 줄
+  const mokpoVoyages = getFerryOperationTodayMokpoVoyages(cache.rows);
+  const mokpoTop = gridBottom, mokpoBandH = 56;
+  gridBottom += mokpoBandH + rowH;
   canvas.width = W;
   canvas.height = Math.ceil(gridBottom + 134);
   const ctx = canvas.getContext('2d');
@@ -3637,6 +3659,27 @@ function drawFerryOperationTodayBoard() {
       if (voyage.detail) text(voyage.detail, center, y + 109, 21, 700, style.fg, { maxWidth: width - 10 });
       ferryOperationTodayHitAreas.push({ x, y, width, height: chipH, id: voyage.id, canReview: voyage.canReview });
     });
+  });
+
+  const mokpoRowTop = mokpoTop + mokpoBandH;
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(0, mokpoTop, W, mokpoBandH);
+  text('목포센터 항로', 32, mokpoTop + mokpoBandH / 2 + 1, 30, 900, '#ffffff', { align: 'left' });
+  ctx.fillStyle = '#eef1f5';
+  ctx.fillRect(0, mokpoRowTop, nameW - 6, rowH);
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(0, mokpoRowTop, 8, rowH);
+  text(FERRY_OPERATION_TODAY_MOKPO_ROUTE, (nameW + 2) / 2, mokpoRowTop + rowH / 2, 38, 900, '#334155', { maxWidth: nameW - 38 });
+  if (!mokpoVoyages.length) text('항차 없음', nameW + 24, mokpoRowTop + rowH / 2, 30, 700, '#64748b', { align: 'left' });
+  const mokpoSlotW = (W - nameW - right) / Math.max(2, mokpoVoyages.length);
+  mokpoVoyages.forEach((voyage, index) => {
+    const style = FERRY_OPERATION_TODAY_STATUS[voyage.status];
+    const x = nameW + mokpoSlotW * index + 4, y = mokpoRowTop + (rowH - chipH) / 2, width = mokpoSlotW - 8;
+    const center = x + width / 2;
+    box(x, y, width, chipH, 14, style.bg);
+    text(`${voyage.time} ${voyage.ship}`, center, y + 25, 33, 800, style.fg, { maxWidth: width - 14 });
+    text(voyage.route, center, y + 58, 23, 600, style.fg, { maxWidth: width - 14 });
+    text(voyage.detail ? `${style.label} (${voyage.detail})` : style.label, center, y + 97, 34, 900, style.fg, { maxWidth: width - 14 });
   });
 
   ctx.fillStyle = '#f3f9fd';
