@@ -605,6 +605,22 @@
     .duty-shift-label { font-size: 9px; font-weight: 700; border-radius: 3px; padding: 0 2px; line-height: 15px; flex-shrink: 0; }
     .duty-shift-a { background: #155e75; color: #67e8f9; }
     .duty-shift-b { background: #14532d; color: #86efac; }
+    .duty-shift-e { background: #581c87; color: #d8b4fe; }
+    .duty-shift-c { background: #78350f; color: #fcd34d; }
+    .duty-schedule-calendar { grid-template-columns: repeat(7, minmax(0, 1fr)); min-width: 0; }
+    .duty-schedule-calendar .duty-cal-cell { min-width: 0; display: flex; flex-direction: column; align-items: stretch; text-align: left; cursor: pointer; }
+    .duty-today-card { margin-bottom: 16px; padding: 12px; background: #0f172a; border: 1px solid #155e75; border-radius: 12px; }
+    .duty-today-title { margin-bottom: 8px; font-size: 16px; font-weight: 800; color: #67e8f9; }
+    .duty-today-title span { font-size: 13px; font-weight: 600; color: #cbd5e1; }
+    .duty-day-table { width: 100%; border-collapse: collapse; font-size: 14px; color: #e2e8f0; }
+    .duty-day-table th { padding: 6px 4px; font-size: 12px; color: #94a3b8; border-bottom: 1px solid #334155; text-align: center; }
+    .duty-day-table td { padding: 9px 4px; border-bottom: 1px solid #1e293b; text-align: center; white-space: nowrap; }
+    .duty-day-table tbody tr:last-child td { border-bottom: none; }
+    .duty-day-label { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 13px; font-weight: 700; }
+    .duty-day-name { font-size: 16px; font-weight: 800; }
+    .duty-schedule-calendar .duty-cal-shift { gap: 1px; }
+    .duty-schedule-calendar .duty-shift-label { padding: 0 1px; }
+    .duty-schedule-calendar .duty-worker { letter-spacing: -0.5px; }
     .duty-cal-note { font-size: 9px; color: #94a3b8; margin-top: 2px; line-height: 1.3; word-break: keep-all; }
 
     .captain-duty-picker {
@@ -10382,6 +10398,46 @@ case 'ship-detail-section':
     let dutyScheduleYear = new Date().getFullYear();
     let dutyScheduleMonth = new Date().getMonth() + 1;
 
+    // 근무표 웹앱의 칸(a·b·e·c·d)을 근무 이름·시간으로 바꾼다. 2027년 1월부터 조출A·우수영B·쉬미B·정상
+    function getDutySlots(year, month) {
+      if (year < 2027) return [
+        { key: 'a', short: 'A', cls: 'a', name: 'A', time: '05:00~13:30' },
+        { key: 'b', short: 'B', cls: 'b', name: 'B', time: '10:30~19:30' }
+      ];
+      const winter = month === 12 || month <= 2; // 현장업무 지정표 동절기(12~2월) 시간
+      return [
+        { key: 'a', short: 'A', cls: 'a', name: '조출A', time: winter ? '06:00~15:00' : '05:00~13:30' },
+        { key: 'b', short: '우', cls: 'b', name: winter ? '조출B(우수영)' : '우수영B', time: winter ? '06:00~15:00' : '' }, // 3월부터의 시간은 미확인
+        { key: 'e', short: '쉬', cls: 'e', name: '조출B(쉬미)', time: '06:00~15:00' },
+        { key: 'c', short: '정', cls: 'c', name: '정상', time: '09:00~18:00' },
+        { key: 'd', short: '정', cls: 'c', name: '정상', time: '09:00~18:00' }
+      ];
+    }
+
+    function buildDutyDayTableHtml(year, month, dayData) {
+      const rows = getDutySlots(year, month).map(s => ({ ...s, slot: dayData?.[s.key] }))
+        .filter(({ slot }) => slot && slot.worker && !slot.leave && !slot.gong);
+      if (!rows.length) return '<p class="py-4 text-center text-sm text-slate-400">등록된 근무가 없습니다.</p>';
+      return `<table class="duty-day-table">
+        <thead><tr><th>근무</th><th>시간</th><th>이름</th></tr></thead>
+        <tbody>${rows.map(({ cls, name, time, slot }) => `<tr>
+          <td><span class="duty-day-label duty-shift-${cls}">${name}</span></td>
+          <td>${time || '-'}</td>
+          <td class="duty-day-name">${escapeHtml(slot.worker)}${slot.trip ? ' <span style="color:#60a5fa;font-size:12px">출장</span>' : ''}</td>
+        </tr>`).join('')}</tbody>
+      </table>`;
+    }
+
+    async function fetchDutyPayload(year, month) {
+      const res = await fetch(
+        `${SUPABASE_URL}/rest/v1/vessel_inspection_sync?key=eq.vis_sch_${year}_${month}&select=payload`,
+        { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` } }
+      );
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const rows = await res.json();
+      return rows?.[0]?.payload || {};
+    }
+
     async function loadDutySchedule(year, month) {
       year = year || dutyScheduleYear;
       month = month || dutyScheduleMonth;
@@ -10389,25 +10445,27 @@ case 'ship-detail-section':
       if (!el) return;
       el.innerHTML = `<p class="text-slate-400 text-center py-8">불러오는 중...</p>`;
 
-      const key = `vis_sch_${year}_${month}`;
       const daysInMonth = new Date(year, month, 0).getDate();
       const today = new Date();
 
       try {
-        const res = await fetch(
-          `${SUPABASE_URL}/rest/v1/vessel_inspection_sync?key=eq.${key}&select=payload`,
-          { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` } }
-        );
-        const rows = await res.json();
-        const payload = rows?.[0]?.payload || {};
+        const todayYear = today.getFullYear(), todayMonth = today.getMonth() + 1;
+        const viewingToday = todayYear === year && todayMonth === month;
+        const [payload, todayPayload] = await Promise.all([
+          fetchDutyPayload(year, month),
+          viewingToday ? null : fetchDutyPayload(todayYear, todayMonth).catch(() => null)
+        ]);
+        const todaySource = viewingToday ? payload : todayPayload;
 
         // 달력 그리드
         const firstDow = new Date(year, month - 1, 1).getDay(); // 0=일
         const DAY_NAMES = ['일','월','화','수','목','금','토'];
 
+        const DUTY_SLOTS = getDutySlots(year, month);
+
         function renderWorker(slot) {
           if (!slot || !slot.worker) return '';
-          if (slot.leave) return ''; // 연가 = 없는 사람
+          if (slot.leave || slot.gong) return ''; // 연가·공가 = 없는 사람
           return `<span class="duty-worker"${slot.trip ? ' style="color:#60a5fa"' : ''}>${escapeHtml(slot.worker)}</span>`;
         }
 
@@ -10424,28 +10482,34 @@ case 'ship-detail-section':
           const isSun = dow === 0;
           const isSat = dow === 6;
           const isToday = today.getFullYear() === year && today.getMonth() + 1 === month && today.getDate() === d;
-          const tripSlot = [dayData.a, dayData.b].find(x => x && x.trip && !x.leave && x.worker);
-          if (tripSlot) {
+          const tripSlots = DUTY_SLOTS.map(s => dayData[s.key]).filter(x => x && x.trip && !x.leave && x.worker);
+          for (const tripSlot of tripSlots) {
             const k = `${tripSlot.worker}|출장`; // 비고(메모) 내용은 표시하지 않는다
             (tripNotes[k] = tripNotes[k] || []).push(d);
           }
 
-          const aHtml = renderWorker(dayData.a);
-          const bHtml = renderWorker(dayData.b);
+          const shiftsHtml = DUTY_SLOTS.map(s => {
+            const worker = renderWorker(dayData[s.key]);
+            return worker ? `<div class="duty-cal-shift"><span class="duty-shift-label duty-shift-${s.cls}">${s.short}</span>${worker}</div>` : '';
+          }).join('');
 
           cells += `<button type="button" class="duty-cal-cell${isSat ? ' duty-cal-sat' : isSun ? ' duty-cal-sun' : ''}${isToday ? ' duty-cal-today' : ''}" data-duty-schedule-day="${d}" data-duty-year="${year}" data-duty-month="${month}" aria-label="${month}월 ${d}일">
             <span class="duty-cal-day${isSun ? ' duty-cal-day-sun' : isSat ? ' duty-cal-day-sat' : ''}">${d}일</span>
-            ${aHtml ? `<div class="duty-cal-shift"><span class="duty-shift-label duty-shift-a">A</span>${aHtml}</div>` : ''}
-            ${bHtml ? `<div class="duty-cal-shift"><span class="duty-shift-label duty-shift-b">B</span>${bHtml}</div>` : ''}
+            ${shiftsHtml}
           </button>`;
         }
 
         el.innerHTML = `
+          <div class="duty-today-card">
+            <div class="duty-today-title">오늘 근무 <span>${todayMonth}월 ${today.getDate()}일 (${DAY_NAMES[today.getDay()]})</span></div>
+            ${todaySource ? buildDutyDayTableHtml(todayYear, todayMonth, todaySource[String(today.getDate())]) : '<p class="py-4 text-center text-sm text-red-400">오늘 근무를 불러오지 못했습니다.</p>'}
+          </div>
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
             <button id="duty-prev-btn" style="background:#334155;border:1px solid #475569;color:#cbd5e1;border-radius:8px;padding:4px 12px;cursor:pointer">◀</button>
             <div style="text-align:center">
-              <div style="font-weight:700;font-size:15px;color:#67e8f9">${year}년 ${month}월 운항관리자 근무표 (진도)</div>
-              <div style="font-size:11px;color:#64748b;margin-top:2px">A 05:00~13:30 / B 10:30~19:30</div>
+              <div style="font-weight:700;font-size:15px;color:#67e8f9;word-break:keep-all">${year}년 ${month}월 운항관리자 근무표 (진도)</div>
+              <div style="font-size:11px;color:#94a3b8;margin-top:2px">${DUTY_SLOTS.filter(s => s.key !== 'd').map(s => `<span style="display:inline-block;margin:1px 4px"><span class="duty-shift-label duty-shift-${s.cls}">${s.short}</span> ${s.name}</span>`).join('')}</div>
+              <div style="font-size:11px;color:#64748b;margin-top:2px">날짜를 누르면 근무시간이 나옵니다</div>
             </div>
             <button id="duty-next-btn" style="background:#334155;border:1px solid #475569;color:#cbd5e1;border-radius:8px;padding:4px 12px;cursor:pointer">▶</button>
           </div>
@@ -10463,6 +10527,10 @@ case 'ship-detail-section':
             }).join('')}
           </div>` : ''}`;
 
+        el.querySelectorAll('[data-duty-schedule-day]').forEach(btn => btn.addEventListener('click', () => {
+          const d = Number(btn.dataset.dutyScheduleDay);
+          showModal(`${month}월 ${d}일 (${DAY_NAMES[(firstDow + d - 1) % 7]}) 근무`, buildDutyDayTableHtml(year, month, payload[String(d)]));
+        }));
         document.getElementById('duty-prev-btn')?.addEventListener('click', () => {
           if (dutyScheduleMonth === 1) { dutyScheduleYear--; dutyScheduleMonth = 12; }
           else { dutyScheduleMonth--; }
