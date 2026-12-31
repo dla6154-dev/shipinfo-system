@@ -1033,7 +1033,7 @@
       <main id="dangerous-goods-search-section" class="hidden fade-in"></main>
       <main id="law-section" class="hidden fade-in"></main>
       <main id="data-management-section" class="hidden fade-in"></main>
-      <main id="company-home-section" class="hidden fade-in"></main>
+      <main id="notice-section" class="hidden fade-in"></main>
       <main id="duty-schedule-section" class="hidden fade-in">
         <div class="mt-6 rounded-2xl border border-slate-700 bg-slate-800/60 p-8 text-center">
           <i class="fa-solid fa-calendar-check text-4xl text-cyan-400 mb-4"></i>
@@ -1153,22 +1153,19 @@ const COMPANY_PROFILES = {
     id: 'company-a',
     name: '서진도농업협동조합',
     appTitle: '진도통합관리시스템',
-    tabs: ['날씨', '조석표', '운항관리자 근무표', '선사 근무표', '위험물·법령'],
-    tabSections: ['weather-section', 'tide-section', 'duty-schedule-section', 'vessel-schedule-section', 'dangerous-goods-search-section'],
     // 선사 근무표: 선박·선장 목록과 저장 위치(Supabase shipinfo_captain_duty.doc_id)
     captainDocId: 'captainDutyData',
+    // before: until 달 전까지의 옛 명단 (지난 근무표가 그대로 보이게 남긴다)
     captainRows: [
-      { shipName: '새섬두레', mainCaptain: '정종찬', reliefCaptains: ['박승호'], reliefPeriods: [] },
-      { shipName: '새섬관매', mainCaptain: '김석종', reliefCaptains: ['박승호'], reliefPeriods: [] },
-      { shipName: '가사페리', mainCaptain: '양기훈', reliefCaptains: ['박진원', '김어진'], reliefPeriods: [] }
+      { shipName: '새섬두레', mainCaptain: '임창열', reliefCaptains: ['양기훈'], reliefPeriods: [], before: { until: '2027-01', mainCaptain: '정종찬', reliefCaptains: ['박승호'] } },
+      { shipName: '새섬관매', mainCaptain: '박승호', reliefCaptains: ['양기훈'], reliefPeriods: [], before: { until: '2027-01', mainCaptain: '김석종', reliefCaptains: ['박승호'] } },
+      { shipName: '가사페리', mainCaptain: '정종찬', reliefCaptains: ['김어진', '박진원'], reliefPeriods: [], before: { until: '2027-01', mainCaptain: '양기훈', reliefCaptains: ['박진원', '김어진'] } }
     ],
   },
   '7890': {
     id: 'company-haegwang',
     name: '해광운수',
     appTitle: '진도통합관리시스템',
-    tabs: ['날씨', '조석표', '운항관리자 근무표', '선사 근무표', '위험물·법령'],
-    tabSections: ['weather-section', 'tide-section', 'duty-schedule-section', 'vessel-schedule-section', 'dangerous-goods-search-section'],
     captainDocId: 'captainDutyData_haegwang',
     captainRows: [
       { shipName: '섬사랑9호', mainCaptain: '김용수', reliefCaptains: ['김기현'], reliefPeriods: [] }
@@ -1178,26 +1175,22 @@ const COMPANY_PROFILES = {
     id: 'company-haejin',
     name: '해진해운',
     appTitle: '진도통합관리시스템',
-    tabs: ['날씨', '조석표', '운항관리자 근무표', '선사 근무표', '위험물·법령'],
-    tabSections: ['weather-section', 'tide-section', 'duty-schedule-section', 'vessel-schedule-section', 'dangerous-goods-search-section'],
     captainDocId: 'captainDutyData_haejin',
     captainRows: [
-      { shipName: '해진고속카페리', mainCaptain: '김성민', reliefCaptains: [], reliefPeriods: [] }
+      { shipName: '해진고속카페리', mainCaptain: '김성민', reliefCaptains: [], reliefPeriods: [], fixed: true } // fixed: 선장 고정, 매달 확인만 받는다
     ],
   },
   '5678': {
     id: 'company-hl',
     name: '에이치엘',
     appTitle: '진도통합관리시스템',
-    tabs: ['날씨', '조석표', '운항관리자 근무표', '선사 근무표', '위험물·법령'],
-    tabSections: ['weather-section', 'tide-section', 'duty-schedule-section', 'vessel-schedule-section', 'dangerous-goods-search-section'],
     captainDocId: 'captainDutyData_hallim',
     captainRows: [
       { shipName: '한림페리11호', mainCaptain: '이수행', reliefCaptains: ['김종현'], reliefPeriods: [] }
     ],
   },
   // 다른 선사 비밀번호는 여기에 추가
-  // '0000': { id: 'company-b', name: '선사명', appTitle: '진도통합관리시스템', tabs: [...], tabSections: [...] },
+  // '0000': { id: 'company-b', name: '선사명', appTitle: '진도통합관리시스템' },
 };
 let currentCompanyProfile = null;
 // 선박별 정기 휴항: 해당 월(months)의 해당 요일(0=일 … 6=토)은 선장 근무표에 '휴항'으로 표시
@@ -4833,7 +4826,10 @@ function openFerryOperationExtractModal() {
 
 // 선사 근무표 선박·선장 목록: 로그인한 선사 프로필 기준 (관리자 로그인은 서진도농협 목록)
 const SEOJINDO_CAPTAIN_ROWS = COMPANY_PROFILES['1234'].captainRows;
-function captainDutyDefRows() { return currentCompanyProfile?.captainRows || SEOJINDO_CAPTAIN_ROWS; }
+function captainDutyDefRows(yearMonth = getCurrentCaptainDutyYearMonth()) {
+  return (currentCompanyProfile?.captainRows || SEOJINDO_CAPTAIN_ROWS).map(({ before, ...row }) =>
+    before && yearMonth < before.until ? { ...row, mainCaptain: before.mainCaptain, reliefCaptains: before.reliefCaptains } : row);
+}
 captainDutyConfigsByMonth = {
   [captainDutyViewYearMonth]: getDefaultCaptainDutyConfig(captainDutyViewYearMonth)
 };
@@ -4982,9 +4978,81 @@ const vehicleLoadingState = {
         captainDutySavedAt = Object.fromEntries(rows.map(row => [row.year_month, row.updated_at]));
         captainDutyConfigsByMonth = normalizeCaptainDutyConfigStore({ monthlyConfigs: Object.fromEntries(rows.map(row => [row.year_month, row.config])) });
         renderVisibleCaptainDutySections();
+        remindCaptainDuty();
       } catch (error) {
         console.error('[captain-duty] 불러오기 실패', error);
       }
+    }
+    // 선장으로 허가받은 사람에게 이번 달 근무가 등록되지 않았다고 하루 한 번 알린다
+    const DUTY_REMIND_KEY = 'shipinfo-duty-remind-v1';
+    let dutyRemindTimer = null;
+    function getUnregisteredDutyShips(member, yearMonth) {
+      if (!/선장/.test(member?.title || '')) return [];
+      const name = String(member.name || '').replace(/\s/g, '');
+      const saved = captainDutySavedAt[yearMonth] ? getCaptainDutyConfigForYearMonth(yearMonth).rows : [];
+      const all = captainDutyDefRows(yearMonth);
+      const mine = all.filter(row => [row.mainCaptain, ...row.reliefCaptains].includes(name));
+      return (mine.length ? mine : all).map(row => row.shipName).filter(shipName => {
+        const row = saved.find(r => r.shipName === shipName);
+        return !row || (!row.reliefPeriods.length && !Object.keys(row.dailyAssignments).length);
+      });
+    }
+    // 고정 선장 확인: 그 달의 모든 운항일을 주 선장으로 등록한다
+    async function confirmFixedCaptainDuty(shipName, yearMonth) {
+      if (captainDutySaveInFlight) throw new Error('저장 중입니다. 잠시 뒤 다시 눌러 주세요.');
+      const config = getCaptainDutyConfigForYearMonth(yearMonth);
+      const row = config.rows.find(r => r.shipName === shipName);
+      const days = Array.from({ length: getCaptainDutyDaysInMonth(yearMonth) }, (_, i) => i + 1).filter(day => !isCaptainDutyClosedDay(row, yearMonth, day));
+      row.dailyAssignments = { ...Object.fromEntries(days.map(day => [String(day), row.mainCaptain])), ...row.dailyAssignments };
+      captainDutySaveInFlight = true;
+      try {
+        await saveCaptainDutyConfig(config);
+      } finally {
+        captainDutySaveInFlight = false;
+      }
+      renderVisibleCaptainDutySections();
+    }
+    function remindCaptainDuty() {
+      clearTimeout(dutyRemindTimer);
+      if (!currentCompanyProfile || !accessMember || document.visibilityState !== 'visible') return;
+      const yearMonth = getCurrentCaptainDutyYearMonth();
+      const today = `${currentCompanyProfile.id}|${yearMonth}-${new Date().getDate()}`;
+      if (localStorage.getItem(DUTY_REMIND_KEY) === today) return;
+      const ships = getUnregisteredDutyShips(accessMember, yearMonth);
+      if (!ships.length) return;
+      // 특보 안내 창 등을 보고 있으면 닫을 때까지 기다린다
+      if (!modalContainer.classList.contains('hidden')) { dutyRemindTimer = setTimeout(remindCaptainDuty, 1000); return; }
+      localStorage.setItem(DUTY_REMIND_KEY, today);
+      const month = Number(yearMonth.slice(5));
+      const fixedRow = ships.length === 1 && captainDutyDefRows(yearMonth).find(row => row.shipName === ships[0] && row.fixed);
+      if (fixedRow) showModal(`${month}월 근무 확인`, `
+        <p class="text-base text-cyan-200">${escapeHtml(fixedRow.shipName)}</p>
+        <p class="mt-2 text-lg font-bold leading-relaxed text-white">${month}월도 ${escapeHtml(fixedRow.mainCaptain)} 선장 고정 근무가 맞습니까?</p>
+        <p data-duty-fixed-msg class="mt-3 text-sm leading-relaxed text-slate-300">'네'를 누르면 ${month}월 근무가 모두 등록됩니다.</p>
+        <button type="button" data-duty-fixed-ok class="mt-5 w-full rounded-lg bg-cyan-600 py-3 font-bold text-white disabled:opacity-50">네, 고정이 맞습니다</button>
+        <button type="button" data-duty-remind-go class="mt-3 w-full rounded-lg border border-slate-600 py-3 font-bold text-slate-200">아니요, 근무표 보기</button>`);
+      else showModal('근무 등록 안내', `
+        <p class="text-lg font-bold leading-relaxed text-white">${month}월 선장 근무가 등록되지 않았습니다.</p>
+        <p class="mt-2 text-base text-cyan-200">${escapeHtml(ships.join(', '))}</p>
+        <p class="mt-3 text-sm leading-relaxed text-slate-300">근무표에서 '수정'을 누르고, 선장 이름을 고른 뒤 근무 날짜를 눌러 주세요. 한 달 내내 같은 선장이면 그 선장 이름으로 하루만 눌러도 등록됩니다.</p>
+        <button type="button" data-duty-remind-go class="mt-5 w-full rounded-lg bg-cyan-600 py-3 font-bold text-white">근무 등록하러 가기</button>`);
+      modalBody.querySelector('[data-duty-fixed-ok]')?.addEventListener('click', async (e) => {
+        const button = e.currentTarget;
+        const msg = modalBody.querySelector('[data-duty-fixed-msg]');
+        button.disabled = true;
+        try {
+          await confirmFixedCaptainDuty(fixedRow.shipName, yearMonth);
+          msg.parentElement.innerHTML = `<p class="py-6 text-center text-lg font-bold text-emerald-300">${month}월 근무를 등록했습니다.</p>`;
+        } catch (error) {
+          msg.textContent = `등록하지 못했습니다. ${error.message}`;
+          button.disabled = false;
+        }
+      });
+      modalBody.querySelector('[data-duty-remind-go]').addEventListener('click', () => {
+        hideModal();
+        captainDutyViewYearMonth = yearMonth;
+        switchView('vessel-schedule-section');
+      });
     }
     // 다른 폰에서 고친 내용은 앱을 다시 볼 때 받아온다
     document.addEventListener('visibilitychange', () => {
@@ -6918,14 +6986,14 @@ const vehicleLoadingState = {
       return isCaptainDutyYearMonth(value) ? String(value).trim() : fallback;
     }
 
-    function getDefaultCaptainDutyRows() {
-      return captainDutyDefRows().map((row, index) => ({ ...row, id: `captain-duty-${index + 1}` }));
+    function getDefaultCaptainDutyRows(yearMonth) {
+      return captainDutyDefRows(yearMonth).map((row, index) => ({ ...row, id: `captain-duty-${index + 1}` }));
     }
 
     function getDefaultCaptainDutyConfig(yearMonth = getCurrentCaptainDutyYearMonth()) {
       return {
         yearMonth: normalizeCaptainDutyYearMonth(yearMonth),
-        rows: getDefaultCaptainDutyRows()
+        rows: getDefaultCaptainDutyRows(normalizeCaptainDutyYearMonth(yearMonth))
       };
     }
 
@@ -6945,8 +7013,8 @@ const vehicleLoadingState = {
       return { captain, startDay, endDay };
     }
 
-    function normalizeCaptainDutyRow(row, index) {
-      const defRows = captainDutyDefRows();
+    function normalizeCaptainDutyRow(row, index, yearMonth) {
+      const defRows = captainDutyDefRows(yearMonth);
       const definition = defRows[index] || defRows[0];
       const reliefCaptains = [...definition.reliefCaptains];
       const allowedCaptains = new Set([definition.mainCaptain, ...reliefCaptains]);
@@ -6979,14 +7047,14 @@ const vehicleLoadingState = {
       const yearMonth = normalizeCaptainDutyYearMonth(rawConfig?.yearMonth, fallbackYearMonth);
       const fallback = getDefaultCaptainDutyConfig(yearMonth);
       const savedRows = Array.isArray(rawConfig?.rows) ? rawConfig.rows : [];
-      const baseRows = captainDutyDefRows().map((definition, index) => {
+      const baseRows = captainDutyDefRows(yearMonth).map((definition, index) => {
         return savedRows.find(row => String(row?.shipName || '').trim() === definition.shipName)
           || savedRows[index]
           || fallback.rows[index];
       });
       return {
         yearMonth,
-        rows: baseRows.map((row, index) => normalizeCaptainDutyRow(row, index))
+        rows: baseRows.map((row, index) => normalizeCaptainDutyRow(row, index, yearMonth))
       };
     }
 
@@ -7103,7 +7171,7 @@ const vehicleLoadingState = {
       return { yearMonth, rows };
     }
 
-    function buildCaptainDutySectionHtml({ showBackButton = true, allCompanies = false } = {}) {
+    function buildCaptainDutySectionHtml({ allCompanies = false } = {}) {
       const yearMonth = normalizeCaptainDutyYearMonth(captainDutyViewYearMonth);
       const config = allCompanies ? getAllCompaniesCaptainDutyConfig(yearMonth) : getCaptainDutyConfigForYearMonth(yearMonth);
       const hasSavedConfig = allCompanies ? true : hasCaptainDutyConfigForYearMonth(yearMonth);
@@ -7188,7 +7256,7 @@ const vehicleLoadingState = {
 
       return `
         <div class="flex items-center gap-4 mb-5">
-          ${showBackButton ? '<button class="back-btn" data-target="main-menu"><i class="fa-solid fa-arrow-left"></i></button>' : ''}
+          <button class="back-btn" data-target="main-menu"><i class="fa-solid fa-arrow-left"></i></button>
           <div class="min-w-0">
             <h2 class="text-2xl font-bold text-rose-400">선장 근무표</h2>
             <p class="text-sm text-slate-400 mt-1">${allCompanies ? '전체 선사 선박의 선장 근무를 조회합니다.' : '수정 모드에서 이름 카드와 날짜를 선택하면 해당 선박의 선장이 변경됩니다.'}</p>
@@ -7426,7 +7494,7 @@ const vehicleLoadingState = {
       if (!row || ![row.mainCaptain, ...row.reliefCaptains].includes(captainDutySelectedCard.captain)) return;
 
       const dailyAssignments = { ...row.dailyAssignments, [String(day)]: captainDutySelectedCard.captain };
-      config.rows[shipIndex] = normalizeCaptainDutyRow({ ...row, dailyAssignments }, shipIndex);
+      config.rows[shipIndex] = normalizeCaptainDutyRow({ ...row, dailyAssignments }, shipIndex, config.yearMonth);
       const conflict = getCaptainDutyConflict(config);
       if (conflict) {
         captainDutyInteractionStatus = { tone: 'error', text: conflict };
@@ -7475,7 +7543,7 @@ const vehicleLoadingState = {
         statusEl.className = 'text-center text-sm text-red-400';
         return;
       }
-      config.rows[shipIndex] = normalizeCaptainDutyRow({ ...row, reliefPeriods: periods }, shipIndex);
+      config.rows[shipIndex] = normalizeCaptainDutyRow({ ...row, reliefPeriods: periods }, shipIndex, config.yearMonth);
       const conflict = getCaptainDutyConflict(config);
       if (conflict) {
         statusEl.textContent = conflict;
@@ -8164,7 +8232,7 @@ const vehicleLoadingState = {
       'dangerous-goods-search-section': document.getElementById('dangerous-goods-search-section'),
       'law-section': document.getElementById('law-section'),
       'data-management-section': document.getElementById('data-management-section'),
-      'company-home-section': document.getElementById('company-home-section'),
+      'notice-section': document.getElementById('notice-section'),
       'duty-schedule-section': document.getElementById('duty-schedule-section'),
       'vessel-schedule-section': document.getElementById('vessel-schedule-section'),
     };
@@ -8208,7 +8276,7 @@ const vehicleLoadingState = {
     function renderSection(sectionId, params) {
       const section = sections[sectionId];
       if (!section || sectionId === 'main-menu') {
-        if (sectionId === 'main-menu') headerSubtitle.textContent = MAIN_MENU_SUBTITLE;
+        if (sectionId === 'main-menu') headerSubtitle.textContent = currentCompanyProfile?.name || MAIN_MENU_SUBTITLE;
         return;
       }
       section.innerHTML = '';
@@ -8224,19 +8292,31 @@ const vehicleLoadingState = {
 
       if (sectionId === 'duty-schedule-section') {
         headerSubtitle.textContent = '운항관리자 근무표';
-        section.innerHTML = `<div id="duty-schedule-content" class="mt-2"></div>`;
+        section.innerHTML = `
+          <div class="mb-5 flex items-center gap-4">
+            <button class="back-btn" data-target="main-menu"><i class="fa-solid fa-arrow-left"></i></button>
+            <h2 class="text-2xl font-bold text-cyan-400">운항관리자 근무표</h2>
+          </div>
+          <div id="duty-schedule-content" class="mt-2"></div>`;
         loadDutySchedule();
         return;
       }
 
       if (sectionId === 'vessel-schedule-section') {
         headerSubtitle.textContent = '선사 근무표';
-        section.innerHTML = buildCaptainDutySectionHtml({ showBackButton: false });
+        section.innerHTML = buildCaptainDutySectionHtml();
         return;
       }
 
-      if (sectionId === 'company-home-section') {
-        headerSubtitle.textContent = currentCompanyProfile?.name || '';
+      if (sectionId === 'notice-section') {
+        headerSubtitle.textContent = '공지사항';
+        section.innerHTML = `
+          <div class="mb-5 flex items-center gap-4">
+            <button class="back-btn" data-target="main-menu"><i class="fa-solid fa-arrow-left"></i></button>
+            <h2 class="text-2xl font-bold text-yellow-300">공지사항</h2>
+          </div>
+          <div id="company-notices" class="space-y-3"><p class="py-8 text-center text-slate-400">불러오는 중...</p></div>`;
+        loadCompanyNotices();
         return;
       }
 
@@ -8255,6 +8335,25 @@ const vehicleLoadingState = {
               <div id="access-member-list"><p class="text-center text-sm text-slate-500">불러오는 중...</p></div>
             </div>
 
+            <!-- 선사 공지사항 -->
+            <div class="bg-slate-800 p-6 rounded-lg border border-slate-700 mb-6">
+              <h3 class="text-xl font-semibold mb-2 text-center">선사 공지사항</h3>
+              <p class="text-slate-400 mb-4 text-center text-sm">고른 배가 있는 선사 앱에만 공지가 보입니다.</p>
+              <form id="notice-form" class="space-y-3">
+                <div class="flex items-center justify-between text-sm text-slate-300"><span>공지할 배</span><button type="button" data-notice-all class="rounded-lg border border-slate-600 px-3 py-2 text-xs font-bold">전체 선택</button></div>
+                <div class="space-y-2">${Object.values(COMPANY_PROFILES).map((p) => `
+                  <fieldset data-notice-company="${p.id}" class="rounded-lg border border-slate-700 bg-slate-900/50 px-3 py-2">
+                    <legend class="px-1 text-xs text-slate-400">${escapeHtml(p.name)}</legend>
+                    <div class="flex flex-wrap gap-x-4">${p.captainRows.map((r) => `<label class="inline-flex items-center gap-2 py-2 text-sm text-white"><input type="checkbox" value="${escapeHtml(r.shipName)}" class="h-5 w-5">${escapeHtml(r.shipName)}</label>`).join('')}</div>
+                  </fieldset>`).join('')}</div>
+                <label class="block text-sm text-slate-300">제목<input name="title" required maxlength="60" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-3 text-base text-white"></label>
+                <label class="block text-sm text-slate-300">내용<textarea name="body" rows="4" maxlength="2000" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-3 text-base text-white"></textarea></label>
+                <p id="notice-form-msg" class="min-h-5 text-center text-sm text-red-400"></p>
+                <button type="submit" class="w-full rounded-lg bg-cyan-600 py-3 font-bold text-white disabled:opacity-50">공지 올리기</button>
+              </form>
+              <div id="notice-admin-list" class="mt-5"></div>
+            </div>
+
             <!-- Password Change Card -->
             <div class="bg-slate-800 p-6 rounded-lg border border-slate-700 text-center">
               <i class="fa-solid fa-key text-5xl text-cyan-400 mb-4"></i>
@@ -8268,11 +8367,12 @@ const vehicleLoadingState = {
             <!-- 선사 비밀번호 초기화 -->
             <div class="mt-6 bg-slate-800 p-6 rounded-lg border border-slate-700">
               <h3 class="text-xl font-semibold mb-2 text-center">선사 비밀번호</h3>
-              <p class="text-slate-400 mb-4 text-center text-sm">선사가 바꾼 비밀번호를 잊어버리면 초기 비밀번호로 되돌릴 수 있습니다.</p>
+              <p class="text-slate-400 mb-4 text-center text-sm">지금 쓰는 비밀번호를 확인하고, 필요하면 초기 비밀번호로 되돌릴 수 있습니다.</p>
               <div id="company-pw-list" class="space-y-2"><p class="text-center text-sm text-slate-500">불러오는 중...</p></div>
             </div>`;
           renderCompanyPasswordList();
           renderAccessMembers();
+          initNoticeAdmin();
           break;
 
         case 'weather-section':
@@ -8503,7 +8603,7 @@ const vehicleLoadingState = {
           section.innerHTML = `
             ${goodsLawTabs('dangerous-goods-search-section')}
             <div class="flex items-center gap-4 mb-4">
-              ${currentCompanyProfile ? '' : '<button class="back-btn" data-target="main-menu"><i class="fa-solid fa-arrow-left"></i></button>'}
+              <button class="back-btn" data-target="main-menu"><i class="fa-solid fa-arrow-left"></i></button>
               <div class="relative w-full">
                 <input type="text" id="dangerousGoodsSearchInput" class="input-style" placeholder="UN번호, 품명(한글·영문) 검색..." />
                 <i class="fa-solid fa-search input-icon"></i>
@@ -8696,8 +8796,9 @@ case 'ship-detail-section':
       }).join('') + more : `<div class="text-center p-6 bg-slate-800 rounded-lg md:col-span-2">검색된 위험물이 없습니다.</div>`;
     }
 
-    // 위험물·법령은 한 메뉴로 묶고 위쪽 버튼으로 오간다
+    // 운항관리자는 위험물·법령을 한 메뉴로 묶고 위쪽 버튼으로 오간다 (선사는 카드가 따로 있다)
     function goodsLawTabs(active) {
+      if (currentCompanyProfile) return '';
       return `<div class="mb-4 grid grid-cols-2 gap-2">${[['dangerous-goods-search-section', '위험물'], ['law-section', '법령']].map(([id, name]) => `
         <button type="button" data-goods-law-tab="${id}" class="rounded-lg border py-2 text-sm font-bold ${id === active ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200' : 'border-slate-700 bg-slate-800 text-slate-300'}">${name}</button>`).join('')}</div>`;
     }
@@ -8814,7 +8915,7 @@ case 'ship-detail-section':
       section.innerHTML = `
         ${goodsLawTabs('law-section')}
         <div class="mb-6 flex items-center gap-4">
-          ${currentCompanyProfile ? '' : '<button class="back-btn" data-target="main-menu"><i class="fa-solid fa-arrow-left"></i></button>'}
+          <button class="back-btn" data-target="main-menu"><i class="fa-solid fa-arrow-left"></i></button>
           <div class="relative w-full">
             <input type="search" id="lawSearchInput" class="input-style" placeholder="예: 구명조끼, 출항 통제, 음주" />
             <i class="fa-solid fa-search input-icon"></i>
@@ -9395,6 +9496,8 @@ case 'ship-detail-section':
           return show('사용할 수 없는 번호입니다. 다른 번호로 입력하세요.', 'text-red-400');
         }
         await saveCompanyPassword(profile.id, newPw);
+        // 관리자 화면 표시용 사본. 실패해도 비밀번호는 이미 바뀌었다
+        await callAccess('company-pw-save', { token: getAccessToken(), companyId: profile.id, password: newPw }).catch(error => console.error('[company-password copy]', error));
         show('비밀번호를 바꿨습니다. 다음 로그인부터 새 번호를 쓰세요.', 'text-green-400');
         setTimeout(hideModal, 2000);
       } catch (error) {
@@ -9417,18 +9520,27 @@ case 'ship-detail-section':
       if (!listEl || currentCompanyProfile) return;
       try {
         const saved = await loadCompanyPasswords();
+        const changedIds = Object.values(COMPANY_PROFILES).map(p => p.id).filter(id => saved[id]?.hash);
+        const copies = changedIds.length ? (await callAdmin('company-pw-list').catch(() => ({}))).passwords || {} : {};
+        const current = {}; // 선사가 바꾼 비밀번호. 사본이 실제로 쓰는 비밀번호와 맞을 때만 보여 준다
+        for (const id of changedIds) {
+          if (copies[id] && await isCompanyPassword({ id }, copies[id], saved)) current[id] = copies[id];
+        }
+        const initialPw = (id) => Object.keys(COMPANY_PROFILES).find(pw => COMPANY_PROFILES[pw].id === id);
         listEl.innerHTML = Object.values(COMPANY_PROFILES).map(({ id, name }) => {
           const record = saved[id];
           const changed = Boolean(record?.hash);
           return `<div class="flex items-center justify-between gap-3 rounded-lg border border-slate-700 bg-slate-900/50 px-4 py-3">
             <div><p class="text-sm font-bold text-white">${escapeHtml(name)}</p>
-            <p class="text-xs ${changed ? 'text-cyan-300' : 'text-slate-500'}">${changed ? `선사가 변경함 (${new Date(record.updatedAt).toLocaleDateString('ko-KR')})` : '초기 비밀번호 사용 중'}</p></div>
+            <p class="text-xs ${changed ? 'text-cyan-300' : 'text-slate-500'}">${changed ? `선사가 변경함 (${new Date(record.updatedAt).toLocaleDateString('ko-KR')})` : '초기 비밀번호 사용 중'}</p>
+            <p class="mt-1 text-sm text-slate-200">지금 비밀번호: <b class="font-mono text-base text-white">${changed ? (current[id] || '확인할 수 없음') : initialPw(id)}</b></p>
+            ${changed ? `<p class="text-xs text-slate-400">초기화하면: <span class="font-mono">${initialPw(id)}</span></p>` : ''}</div>
             ${changed ? `<button type="button" data-company-pw-reset="${id}" class="shrink-0 rounded-lg border border-rose-400/40 px-3 py-2 text-xs font-bold text-rose-200">초기화</button>` : ''}
           </div>`;
         }).join('');
         listEl.querySelectorAll('[data-company-pw-reset]').forEach(button => button.addEventListener('click', async () => {
           const profile = Object.values(COMPANY_PROFILES).find(p => p.id === button.dataset.companyPwReset);
-          if (!profile || !confirm(`${profile.name} 비밀번호를 초기 비밀번호로 되돌릴까요?`)) return;
+          if (!profile || !confirm(`${profile.name} 비밀번호를 초기 비밀번호 ${initialPw(profile.id)}(으)로 되돌릴까요?`)) return;
           button.disabled = true;
           try {
             await setDoc(companyPasswordsDoc(), { [profile.id]: null }, { merge: true });
@@ -9790,18 +9902,14 @@ case 'ship-detail-section':
         return;
       }
 
-      const companyTabCard = e.target.closest('[data-company-tab]');
-      if (companyTabCard) {
-        const sectionId = companyTabCard.dataset.companyTab;
-        switchView(sectionId);
-        updateCompanyTabBar(sectionId);
+      const companyCard = e.target.closest('[data-company-menu]');
+      if (companyCard) {
+        switchView(companyCard.dataset.companyMenu);
         return;
       }
 
       const backBtn = e.target.closest('.back-btn');
       if (backBtn) {
-        // 선사 모드: back-btn 무시 (탭 바로 이동)
-        if (currentCompanyProfile) return;
         if (_appHistoryReady && history.length > 1) {
           history.back();
         } else {
@@ -9929,6 +10037,7 @@ case 'ship-detail-section':
     const ACCESS_ADMIN_KEY = 'accessAdminToken';
     let accessPollTimer = null;
     let accessAdminLogin = null;
+    let accessMember = null; // 허가받은 선사 직원의 이름·직책
 
     async function callAccess(action, body = {}) {
       const res = await fetch(`${SUPABASE_URL}/functions/v1/shipinfo-access`, {
@@ -9962,8 +10071,9 @@ case 'ship-detail-section':
       clearTimeout(accessPollTimer);
       const gate = document.getElementById('access-gate');
       try {
-        const { status, name } = await callAccess('status', { token: getAccessToken(), companyId: profile.id });
+        const { status, name, title } = await callAccess('status', { token: getAccessToken(), companyId: profile.id });
         if (status === 'approved') {
+          accessMember = { name, title };
           gate.classList.add('hidden');
           unlockAndInitializeApp();
           return;
@@ -10058,6 +10168,95 @@ case 'ship-detail-section':
       }
     }
 
+    // ── 선사 공지사항 ──
+    const noticeDate = (v) => new Date(v).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    async function callAdmin(action, body) {
+      await accessAdminLogin;
+      const adminToken = sessionStorage.getItem(ACCESS_ADMIN_KEY);
+      if (!adminToken) throw Object.assign(new Error(), { status: 401 });
+      return callAccess(action, { adminToken, ...body });
+    }
+    const noticeErrorText = (error) => error.status === 401 ? '로그아웃한 뒤 관리자 비밀번호로 다시 들어와 주세요.' : (error.message || '처리하지 못했습니다. 잠시 뒤 다시 해주세요.');
+    function initNoticeAdmin() {
+      const form = document.getElementById('notice-form');
+      if (!form || currentCompanyProfile) return;
+      const msg = document.getElementById('notice-form-msg');
+      const boxes = [...form.querySelectorAll('input[type="checkbox"]')];
+      form.querySelector('[data-notice-all]').addEventListener('click', () => {
+        const on = !boxes.every(b => b.checked);
+        boxes.forEach(b => { b.checked = on; });
+      });
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const picked = boxes.filter(b => b.checked);
+        msg.textContent = '';
+        if (!picked.length) { msg.textContent = '공지할 배를 골라주세요.'; return; }
+        const button = form.querySelector('button[type="submit"]');
+        button.disabled = true;
+        try {
+          const { notices } = await callAdmin('notice-add', {
+            title: form.elements.title.value, body: form.elements.body.value, ships: picked.map(b => b.value),
+            companyIds: [...new Set(picked.map(b => b.closest('[data-notice-company]').dataset.noticeCompany))],
+          });
+          form.reset();
+          renderNoticeAdminList(notices);
+        } catch (error) {
+          msg.textContent = noticeErrorText(error);
+        }
+        button.disabled = false;
+      });
+      callAdmin('notice-list').then(({ notices }) => renderNoticeAdminList(notices)).catch(error => { msg.textContent = noticeErrorText(error); });
+    }
+    function renderNoticeAdminList(notices) {
+      const listEl = document.getElementById('notice-admin-list');
+      if (!listEl) return;
+      listEl.innerHTML = `<p class="mb-2 text-sm font-bold text-slate-300">올린 공지 ${notices.length}건</p><div class="space-y-2">${notices.map(n => `
+        <div class="flex items-start justify-between gap-2 rounded-lg border border-slate-700 bg-slate-900/50 px-3 py-3">
+          <div class="min-w-0"><p class="break-words text-sm font-bold text-white">${escapeHtml(n.title)}</p>
+            <p class="whitespace-pre-line break-words text-sm text-slate-300">${escapeHtml(n.body)}</p>
+            <p class="mt-1 text-xs text-slate-400">${escapeHtml(n.ships.join(', '))} · ${noticeDate(n.created_at)}</p></div>
+          <button type="button" data-notice-hide="${n.id}" class="shrink-0 rounded-lg border border-rose-400/40 px-3 py-2 text-xs font-bold text-rose-200">내리기</button>
+        </div>`).join('')}</div>`;
+      listEl.querySelectorAll('[data-notice-hide]').forEach(button => button.addEventListener('click', async () => {
+        if (!confirm('이 공지를 내릴까요? 선사 앱에서 보이지 않게 됩니다.')) return;
+        button.disabled = true;
+        try {
+          renderNoticeAdminList((await callAdmin('notice-hide', { id: button.dataset.noticeHide })).notices);
+        } catch (error) {
+          button.disabled = false;
+          document.getElementById('notice-form-msg').textContent = noticeErrorText(error);
+        }
+      }));
+    }
+    // 선사 앱: 공지사항 카드에 새 공지 수를 표시하고, 공지사항 화면이 열려 있으면 목록을 채운다
+    const NOTICE_SEEN_KEY = 'shipinfo-notice-seen-v1';
+    async function loadCompanyNotices() {
+      const profile = currentCompanyProfile;
+      if (!profile) return;
+      const box = document.getElementById('company-notices');
+      try {
+        const { notices } = await callAccess('notices', { token: getAccessToken(), companyId: profile.id });
+        let seen = [];
+        try { seen = JSON.parse(localStorage.getItem(NOTICE_SEEN_KEY) || '[]'); } catch (e) {}
+        const isNew = (n) => !seen.includes(n.id);
+        const badge = document.getElementById('notice-badge');
+        const unread = box ? 0 : notices.filter(isNew).length;
+        if (badge) { badge.textContent = unread; badge.classList.toggle('hidden', !unread); }
+        if (!box) return;
+        const myShips = profile.captainRows.map(r => r.shipName);
+        box.innerHTML = notices.map(n => `
+          <article class="rounded-xl border ${isNew(n) ? 'border-yellow-400/60' : 'border-slate-700'} bg-slate-800 px-4 py-4">
+            <h3 class="break-words text-base font-bold text-white">${isNew(n) ? '<span class="mr-2 rounded-full bg-red-500 px-2 py-0.5 text-[11px]">새 공지</span>' : ''}${escapeHtml(n.title)}</h3>
+            <p class="mt-2 whitespace-pre-line break-words text-sm leading-relaxed text-slate-200">${escapeHtml(n.body)}</p>
+            <p class="mt-3 text-xs text-slate-400">대상: ${escapeHtml(n.ships.filter(s => myShips.includes(s)).join(', '))} · ${noticeDate(n.created_at)}</p>
+          </article>`).join('') || '<p class="py-8 text-center text-slate-400">올라온 공지가 없습니다.</p>';
+        try { localStorage.setItem(NOTICE_SEEN_KEY, JSON.stringify(notices.map(n => n.id))); } catch (e) {}
+      } catch (error) {
+        console.error('[notices]', error);
+        if (box) box.innerHTML = '<p class="py-8 text-center text-red-400">공지를 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.</p>';
+      }
+    }
+
     // 앱 잠금 해제 및 메인 앱 초기화 함수
     async function unlockAndInitializeApp() {
       // 선사 모드: sessionStorage에서 복원
@@ -10078,7 +10277,7 @@ case 'ship-detail-section':
       appContainer.classList.add('modal-enter');
 
       if (currentCompanyProfile) {
-        // 선사 모드: 헤더 변경 + 날씨 기본 표시
+        // 선사 모드: 헤더 변경 + 선사용 카드 메뉴
         const h1 = appContainer.querySelector('h1');
         if (h1) h1.textContent = currentCompanyProfile.appTitle;
         const headerSubtitleEl = document.getElementById('header-subtitle');
@@ -10087,8 +10286,8 @@ case 'ship-detail-section':
         if (dataManageBtn) dataManageBtn.classList.add('hidden');
         const companyPwBtn = document.getElementById('company-pw-btn');
         if (companyPwBtn) { companyPwBtn.classList.remove('hidden'); companyPwBtn.classList.add('inline-flex'); }
-        renderCompanyTabBar();
-        switchView('weather-section');
+        renderCompanyMenu();
+        switchView('main-menu');
       } else {
         switchView('main-menu');
         openManualFromQuery();
@@ -10097,38 +10296,29 @@ case 'ship-detail-section':
       // 3. 데이터 로드
       // 서로 기다리지 않게 한꺼번에 불러온다
       loadSupabaseVesselSpecs();
-      if (currentCompanyProfile) loadCaptainDutyConfig();
+      if (currentCompanyProfile) { loadCaptainDutyConfig(); loadCompanyNotices(); }
       loadDangerousGoods();
     }
 
-    function renderCompanyTabBar() {
-      const profile = currentCompanyProfile;
-      if (!profile) return;
-      // 이미 있으면 중복 삽입 방지
-      if (document.getElementById('company-tab-bar')) return;
-      const tabIcons = ['fa-cloud-sun', 'fa-water', 'fa-calendar-check', 'fa-users', 'fa-triangle-exclamation'];
-      const bar = document.createElement('div');
-      bar.id = 'company-tab-bar';
-      bar.className = 'flex border-b border-slate-700 mb-4 -mx-4 px-2 overflow-x-auto';
-      bar.innerHTML = profile.tabs.map((tab, i) => `
-        <button class="company-tab-btn flex-1 flex flex-col items-center gap-0.5 py-2 px-1 text-slate-400 border-b-2 border-transparent transition whitespace-nowrap text-[11px] font-semibold"
-                data-company-tab="${profile.tabSections[i]}">
-          <i class="fa-solid ${tabIcons[i]} text-base"></i>
-          <span>${tab}</span>
-        </button>`).join('');
-      // 헤더 다음에 삽입
-      const header = appContainer.querySelector('header');
-      if (header) header.after(bar);
-    }
-
-    function updateCompanyTabBar(activeSectionId) {
-      document.querySelectorAll('.company-tab-btn').forEach(btn => {
-        const isActive = btn.dataset.companyTab === activeSectionId;
-        btn.classList.toggle('border-cyan-400', isActive);
-        btn.classList.toggle('text-cyan-400', isActive);
-        btn.classList.toggle('border-transparent', !isActive);
-        btn.classList.toggle('text-slate-400', !isActive);
-      });
+    // 선사 첫 화면 카드 [화면, 이름, 설명, 아이콘, 글자색, 테두리색]
+    const COMPANY_MENU = [
+      ['notice-section', '공지사항', '센터 공지', 'fa-bullhorn', 'text-yellow-300', 'hover:border-yellow-400'],
+      ['weather-section', '날씨', '운항 기상 확인', 'fa-cloud-sun', 'text-emerald-400', 'hover:border-emerald-500'],
+      ['tide-section', '조석표', '조위 확인', 'fa-water', 'text-blue-400', 'hover:border-blue-500'],
+      ['duty-schedule-section', '운항관리자<br>근무표', '근무자 확인', 'fa-calendar-check', 'text-cyan-400', 'hover:border-cyan-500'],
+      ['captain-duty-section', '선장<br>근무표', '전체 선사 조회', 'fa-user-tie', 'text-rose-400', 'hover:border-rose-500'],
+      ['vessel-schedule-section', '우리 선사<br>근무표', '근무 등록·수정', 'fa-pen-to-square', 'text-lime-400', 'hover:border-lime-500'],
+      ['dangerous-goods-search-section', '위험물', '위험물 검색', 'fa-triangle-exclamation', 'text-amber-400', 'hover:border-amber-500'],
+      ['law-section', '법령', '여객선 법령 검색', 'fa-book-open', 'text-violet-400', 'hover:border-violet-500'],
+    ];
+    function renderCompanyMenu() {
+      mainMenu.innerHTML = `<div class="grid grid-cols-3 gap-3 md:gap-5">${COMPANY_MENU.map(([id, name, desc, icon, color, border]) => `
+        <div data-company-menu="${id}" class="category-card relative bg-slate-800 p-3 md:p-5 rounded-2xl text-center border border-slate-700 cursor-pointer ${border} min-h-[144px] flex flex-col items-center justify-center">
+          ${id === 'notice-section' ? '<span id="notice-badge" class="hidden absolute right-2 top-2 rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-bold text-white"></span>' : ''}
+          <i class="fa-solid ${icon} text-2xl md:text-3xl ${color} mb-3"></i>
+          <h2 class="text-sm md:text-lg font-semibold leading-tight">${name}</h2>
+          <p class="text-slate-400 text-[11px] md:text-sm mt-2 leading-tight">${desc}</p>
+        </div>`).join('')}</div>`;
     }
 
     let dutyScheduleYear = new Date().getFullYear();
@@ -10418,6 +10608,22 @@ case 'ship-detail-section':
     function showAlerts() {
       alertQueue = alertQueue.then(collectAlerts).catch((e) => console.warn('알림 내용을 열지 못했습니다:', e));
     }
+    // 같은 구역·같은 특보는 마지막 소식만 남긴다 (발표 뒤 해제됐으면 해제만, 예비특보가 주의보·경보가 됐으면 예비특보는 뺌)
+    function latestAlerts(items) {
+      const info = (a) => {
+        const zone = /S\d{7}/.exec(a.tag || '');
+        const level = /^(?:\[[^\]]*\] )?(\S*?)(예비특보|주의보|경보)/.exec(a.title || '');
+        return zone && level ? { key: zone[0] + level[1], pre: level[2] === '예비특보' } : null;
+      };
+      const sorted = [...items].sort((a, b) => b.at - a.at);
+      return sorted.filter((a, i) => {
+        const me = info(a);
+        return !me || a.tapped || !sorted.slice(0, i).some((b) => {
+          const newer = info(b);
+          return newer && newer.key === me.key && (me.pre || !newer.pre);
+        });
+      });
+    }
     async function takeTappedAlert() {
       if (!('caches' in window)) return null;
       const cache = await caches.open('shipinfo-alert');
@@ -10437,10 +10643,13 @@ case 'ship-detail-section':
       const items = stacked.filter((n) => {
         const zone = /S\d{7}/.exec(n.tag || '');
         return !zone || zones.includes(zone[0]);
-      }).map((n) => ({ title: n.title, body: n.body, at: n.timestamp || Date.now() }));
-      if (tapped) items.push(tapped);
+      }).map((n) => ({ title: n.title, body: n.body, tag: n.tag, at: n.timestamp || Date.now() }));
+      if (tapped) items.push({ ...tapped, tapped: true });
       if (!items.length) return;
-      shownAlerts = [...(alertOpen ? shownAlerts : []), ...items].sort((a, b) => b.at - a.at);
+      shownAlerts = latestAlerts([...(alertOpen ? shownAlerts : []), ...items]);
+      // 누른 알림과 특보가 아닌 안내를 맨 위에 둔다
+      const top = (a) => a.tapped || !/S\d{7}/.test(a.tag || '');
+      shownAlerts = [...shownAlerts.filter(top), ...shownAlerts.filter((a) => !top(a))];
       const name = (a) => String(a.title || '알림').replace('[진도 운항관리] ', '');
       const single = shownAlerts.length === 1;
       showModal(single ? name(shownAlerts[0]) : `알림 ${shownAlerts.length}건`, `<div data-alert-list class="space-y-3">${shownAlerts.map((a) => `
