@@ -8717,7 +8717,7 @@ case 'ship-detail-section':
     }
     async function loadLawDocs() {
       if (lawDocs) return;
-      const [docs, compares] = await Promise.all([lawFetch('shipinfo_law_docs?select=*&order=sort.asc'), lawFetch('shipinfo_law_compares?select=*&order=id.asc')]);
+      const [docs, compares] = await Promise.all([lawFetch('shipinfo_law_docs?select=*&other_ship=is.false&order=sort.asc'), lawFetch('shipinfo_law_compares?select=*&order=id.asc')]);
       lawDocs = new Map(docs.map(doc => [doc.id, doc]));
       lawCompares = compares;
     }
@@ -8758,7 +8758,7 @@ case 'ship-detail-section':
         await loadLawDocs();
         if (term.length < 2) {
           if (seq !== lawSearchSeq) return;
-          container.innerHTML = `<p class="mb-3 text-sm text-slate-400">두 글자 이상 적으면 법령 ${lawDocs.size}개에서 한꺼번에 찾습니다.</p>
+          container.innerHTML = `<p class="mb-3 text-sm text-slate-400">두 글자 이상 적으면 법령 ${lawDocs.size}개에서 한꺼번에 찾습니다. 제2종선(국제항해를 하지 않는 여객선) 기준이라 제1·3·4종선만 다루는 조문과 유선·도선 법령은 나오지 않습니다.</p>
             <div class="space-y-2">${[...lawDocs.values()].map(doc => `<a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener" class="block rounded-lg border border-slate-700 bg-slate-800 px-4 py-3">
               <span class="text-sm font-bold text-white">${escapeHtml(doc.name)}</span>
               <span class="block text-xs text-slate-400">${escapeHtml(doc.kind)} · 시행 ${escapeHtml(doc.effective || '-')} · 받은 날 ${new Date(doc.fetched_at).toLocaleDateString('ko-KR')}</span></a>`).join('')}</div>`;
