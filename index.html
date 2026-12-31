@@ -13,7 +13,6 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="./vehicle_loading_data.js"></script>
   <style>
@@ -21,38 +20,14 @@
     ::-webkit-scrollbar { width: 8px; }
     ::-webkit-scrollbar-track { background: #1e293b; }
     ::-webkit-scrollbar-thumb { background: #475569; border-radius: 10px; }
-    .category-card, .ship-card, .dangerous-goods-card, .law-card { transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out; }
-    .category-card:hover, .ship-card:hover, .dangerous-goods-card:hover, .law-card:hover { transform: translateY(-5px); box-shadow: 0 10px 15px -3px rgba(0,0,0,0.2); }
+    .category-card, .ship-card, .dangerous-goods-card { transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out; }
+    .category-card:hover, .ship-card:hover, .dangerous-goods-card:hover { transform: translateY(-5px); box-shadow: 0 10px 15px -3px rgba(0,0,0,0.2); }
     .category-card h2, .category-card p { word-break: keep-all; }
     .fade-in { animation: fadeIn 0.5s ease-in-out; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(10px);} to { opacity:1; transform: translateY(0);} }
-    .finding-details { max-height: 0; overflow: hidden; transition: max-height 0.5s ease-in-out; }
-    .finding-item.open .finding-details { max-height: 1000px; }
-    .finding-item.open .chevron-icon { transform: rotate(180deg); }
-    .chevron-icon { transition: transform 0.3s ease; }
     .modal-enter { animation: fadeIn 0.3s ease-in-out; }
     .modal-leave { animation: fadeOut 0.3s ease-in-out; }
 @keyframes fadeOut { from { opacity: 1;} to { opacity: 0;} }
-
-/* --- Tab Component Styles (추가) --- */
-.tab-btn {
-  padding: 0.75rem 1rem;
-  font-weight: 600;
-  color: #94a3b8; /* text-slate-400 */
-  border-bottom: 3px solid transparent;
-  transition: color 0.2s, border-color 0.2s;
-}
-.tab-btn:hover {
-  color: #f1f5f9; /* text-slate-100 */
-}
-.tab-btn.active {
-  color: #22d3ee; /* text-cyan-400 */
-  border-bottom-color: #22d3ee;
-}
-[role="tabpanel"] {
-  /* 패널 전환 시 부드러운 효과 */
-  animation: fadeIn 0.3s ease-in-out;
-}
 
 /* --- Global Component Styles --- */
     .back-btn { 
@@ -968,6 +943,9 @@
         max-height: 300px;
       }
     }
+    .law-annex table { white-space: normal; border-collapse: collapse; display: block; overflow-x: auto; margin: 8px 0; font-size: 12px; }
+    .law-annex th, .law-annex td { border: 1px solid #475569; padding: 6px; min-width: 64px; vertical-align: top; text-align: left; }
+    .law-annex th { background: #0f172a; }
   </style>
 </head>
 <body class="bg-slate-900 text-white antialiased">
@@ -1009,6 +987,11 @@
     </div>
   </div>
 
+  <!-- 선사 직원 사용 신청 / 승인 대기 -->
+  <div id="access-gate" class="hidden fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900 p-4">
+    <div id="access-gate-body" class="w-full max-w-sm rounded-2xl border border-slate-700 bg-slate-800 p-6 text-center"></div>
+  </div>
+
 
   <!-- =============================== -->
   <!-- 2) Main Application (Hidden by default) -->
@@ -1033,7 +1016,7 @@
           <div id="ship-info-btn" class="category-card bg-slate-800 p-6 rounded-lg text-center border border-slate-700 cursor-pointer hover:border-sky-500">
             <i class="fa-solid fa-circle-info text-3xl text-sky-400 mb-3"></i>
             <h2 class="text-xl font-semibold">여객선 정보</h2>
-            <p class="text-slate-400 text-sm">제원, 지적사항, 설비 조회</p>
+            <p class="text-slate-400 text-sm">제원 조회</p>
           </div>
           <div id="dangerous-goods-btn" class="category-card bg-slate-800 p-6 rounded-lg text-center border border-slate-700 cursor-pointer hover:border-amber-500">
             <i class="fa-solid fa-triangle-exclamation text-3xl text-amber-400 mb-3"></i>
@@ -1048,6 +1031,7 @@
       <main id="ship-search-section" class="hidden fade-in"></main>
       <main id="ship-detail-section" class="hidden fade-in"></main>
       <main id="dangerous-goods-search-section" class="hidden fade-in"></main>
+      <main id="law-section" class="hidden fade-in"></main>
       <main id="data-management-section" class="hidden fade-in"></main>
       <main id="company-home-section" class="hidden fade-in"></main>
       <main id="duty-schedule-section" class="hidden fade-in">
@@ -1069,8 +1053,8 @@
       <footer id="app-footer-container" class="flex justify-between items-center text-xs text-slate-500 mt-12">
         <span id="app-footer-timestamp">데이터 로드 중...</span>
         <div class="flex items-center gap-2">
-          <button id="data-manage-btn" class="p-2 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 transition" title="데이터 관리">
-            <i class="fa-solid fa-database text-green-400 w-4 h-4"></i>
+          <button id="data-manage-btn" class="p-2 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 transition" title="관리자">
+            <i class="fa-solid fa-user-shield text-green-400 w-4 h-4"></i>
           </button>
         </div>
       </footer>
@@ -1124,7 +1108,7 @@
     // 1) Firebase 초기화 (v10 Modular)
     // ===============================
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-app.js";
-    import { getFirestore, doc, getDoc, setDoc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyAMfFKnMvEZo2yRKzC-1o_x3IlgLdMsahM",
@@ -1141,10 +1125,11 @@
     // ===============================
     // 2) 전역 상태 (Firestore 동기화)
     // ===============================
-let lawData = [], shipData = [], dangerousGoodsData = [], inspectionData = [], safetyRulesData = [];
-// 여객선 제원: Supabase vessel_specs(우선) + Firestore datasets/shipData(보완) 병합 결과가 shipData
-let firestoreShipRows = [], supabaseSpecRows = [], supabaseSpecsLoaded = false;
+let shipData = [], dangerousGoodsData = [];
+// 여객선 제원(shipData)은 Supabase vessel_specs에서 읽는다
+let supabaseSpecsLoaded = false;
 let captainDutyConfigsByMonth = {};
+let captainDutySavedAt = {}; // 월별 마지막 저장 시각 (다른 폰이 먼저 고쳤는지 확인용)
 let captainDutyViewYearMonth = getCurrentCaptainDutyYearMonth();
 let captainDutySelectedCard = null;
 let captainDutyInteractionStatus = null;
@@ -1168,9 +1153,9 @@ const COMPANY_PROFILES = {
     id: 'company-a',
     name: '서진도농업협동조합',
     appTitle: '진도통합관리시스템',
-    tabs: ['날씨', '조석표', '운항관리자 근무표', '선사 근무표'],
-    tabSections: ['weather-section', 'tide-section', 'duty-schedule-section', 'vessel-schedule-section'],
-    // 선사 근무표: 선박·선장 목록과 저장 위치(Firestore datasets/{captainDocId})
+    tabs: ['날씨', '조석표', '운항관리자 근무표', '선사 근무표', '위험물·법령'],
+    tabSections: ['weather-section', 'tide-section', 'duty-schedule-section', 'vessel-schedule-section', 'dangerous-goods-search-section'],
+    // 선사 근무표: 선박·선장 목록과 저장 위치(Supabase shipinfo_captain_duty.doc_id)
     captainDocId: 'captainDutyData',
     captainRows: [
       { shipName: '새섬두레', mainCaptain: '정종찬', reliefCaptains: ['박승호'], reliefPeriods: [] },
@@ -1182,8 +1167,8 @@ const COMPANY_PROFILES = {
     id: 'company-haegwang',
     name: '해광운수',
     appTitle: '진도통합관리시스템',
-    tabs: ['날씨', '조석표', '운항관리자 근무표', '선사 근무표'],
-    tabSections: ['weather-section', 'tide-section', 'duty-schedule-section', 'vessel-schedule-section'],
+    tabs: ['날씨', '조석표', '운항관리자 근무표', '선사 근무표', '위험물·법령'],
+    tabSections: ['weather-section', 'tide-section', 'duty-schedule-section', 'vessel-schedule-section', 'dangerous-goods-search-section'],
     captainDocId: 'captainDutyData_haegwang',
     captainRows: [
       { shipName: '섬사랑9호', mainCaptain: '김용수', reliefCaptains: ['김기현'], reliefPeriods: [] }
@@ -1193,8 +1178,8 @@ const COMPANY_PROFILES = {
     id: 'company-haejin',
     name: '해진해운',
     appTitle: '진도통합관리시스템',
-    tabs: ['날씨', '조석표', '운항관리자 근무표', '선사 근무표'],
-    tabSections: ['weather-section', 'tide-section', 'duty-schedule-section', 'vessel-schedule-section'],
+    tabs: ['날씨', '조석표', '운항관리자 근무표', '선사 근무표', '위험물·법령'],
+    tabSections: ['weather-section', 'tide-section', 'duty-schedule-section', 'vessel-schedule-section', 'dangerous-goods-search-section'],
     captainDocId: 'captainDutyData_haejin',
     captainRows: [
       { shipName: '해진고속카페리', mainCaptain: '김성민', reliefCaptains: [], reliefPeriods: [] }
@@ -1204,8 +1189,8 @@ const COMPANY_PROFILES = {
     id: 'company-hl',
     name: '에이치엘',
     appTitle: '진도통합관리시스템',
-    tabs: ['날씨', '조석표', '운항관리자 근무표', '선사 근무표'],
-    tabSections: ['weather-section', 'tide-section', 'duty-schedule-section', 'vessel-schedule-section'],
+    tabs: ['날씨', '조석표', '운항관리자 근무표', '선사 근무표', '위험물·법령'],
+    tabSections: ['weather-section', 'tide-section', 'duty-schedule-section', 'vessel-schedule-section', 'dangerous-goods-search-section'],
     captainDocId: 'captainDutyData_hallim',
     captainRows: [
       { shipName: '한림페리11호', mainCaptain: '이수행', reliefCaptains: ['김종현'], reliefPeriods: [] }
@@ -4859,17 +4844,8 @@ const vehicleLoadingState = {
   loadError: ''
 };
 
-const DATASETS = [
-      { key: 'lawData',            title: '법령' },
-      { key: 'shipData',           title: '여객선' },
-      { key: 'dangerousGoodsData', title: '위험물' },
-      { key: 'inspectionData',     title: '지적사항' },
-      { key: 'safetyRulesData',    title: '설비 최소 비치 수량' }
-    ];
-
-    // Firestore 문서 경로: datasets/{key}
-    const dataDoc = (key) => doc(db, 'datasets', key);
-    const captainDutyDoc = () => doc(db, 'datasets', currentCompanyProfile?.captainDocId || 'captainDutyData');
+    // Firestore에는 비밀번호만 남아 있다
+    const captainDutyDocId = () => currentCompanyProfile?.captainDocId || 'captainDutyData';
     const metaDoc = () => doc(db, 'datasets', '_meta');
     const companyPasswordsDoc = () => doc(db, 'datasets', 'companyPasswords');
 
@@ -4902,45 +4878,34 @@ const DATASETS = [
     }
 
     // ===============================
-    // 3) Firestore에서 초기 로드 + 실시간 구독
+    // 3) 위험물 목록 (Supabase shipinfo_dangerous_goods)
     // ===============================
-    async function loadInitialDatasets() {
+    async function loadDangerousGoods() {
       try {
-        await Promise.all(DATASETS.map(async ({ key }) => {
-          const snap = await getDoc(dataDoc(key));
-          const rows = snap.exists() ? (snap.data().rows || []) : [];
-          assignDataset(key, rows);
-        }));
-        await loadCaptainDutyConfig();
-        updateFooterFromMeta();
+        // 한 번에 1,000건까지만 오므로 나눠 받는다
+        const rows = [];
+        for (let offset = 0; ; offset += 1000) {
+          const res = await fetch(`${SUPABASE_URL}/rest/v1/shipinfo_dangerous_goods?select=un_no,item,name_en,class,sub_class,packing_group,verdict,verdict_note,stowage,characteristics&order=id.asc&limit=1000&offset=${offset}`, {
+            headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const page = await res.json();
+          rows.push(...page);
+          if (page.length < 1000) break;
+        }
+        dangerousGoodsData = rows.map(row => ({ 'UN No.': row.un_no, '품목': row.item, '영문': row.name_en, '등급': row.class, '부등급': row.sub_class, '용기등급': row.packing_group, '판정': row.verdict, '판정설명': row.verdict_note, '적재방법': row.stowage, '특성': row.characteristics }));
+        rerenderIfVisible('dangerousGoodsData');
       } catch (err) {
-        console.error('[Firestore 초기 로드 오류]', err);
+        console.error('[위험물] 불러오기 실패', err);
       }
-      // 화면 표시를 막지 않도록 기다리지 않고 불러온다 (실패해도 Firestore 자료로 그대로 동작)
-      loadSupabaseVesselSpecs();
     }
 
     // ===============================
-    // 3-1) Supabase vessel_specs 연동 (제원 우선, Firestore 보완)
+    // 3-1) Supabase vessel_specs 연동
     // ===============================
     // 현역 여부는 DB의 is_active 컬럼으로 판단한다 (운항현황 API에 있는 선박, 3일 유예 - refresh_vessel_is_active()가 10분마다 갱신)
-    // 이름이 달라 자동 연결이 안 되는 선박: { 'Supabase 선명': 'Firestore 선명' }
-    const SHIP_NAME_ALIASES = {
-      '민국': '(신)민국'   // 총톤수 811·정원 700·진수일 2020-04-06 동일 확인
-    };
-
-    // 진수일 → 밀리초. Firestore는 엑셀 일련번호(숫자), Supabase는 'YYYY-MM-DD' 문자열
-    function shipLaunchTime(value) {
-      if (typeof value === 'number' && value > 20000) return Date.UTC(1899, 11, 30) + value * 86400000;
-      if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) return Date.parse(value.trim());
-      return null;
-    }
-
-    function normalizeShipName(name) {
-      const raw = String(name || '').trim();
-      const aliased = SHIP_NAME_ALIASES[raw] || raw;
-      return aliased.replace(/[\s()（）]/g, '').replace(/호$/, '');
-    }
+    // 예전 즐겨찾기(Firebase 선박 ID)를 Supabase 선박코드로 바꿔 주는 표
+    const OLD_SHIP_ID_TO_CODE = {"9819480":"G26","9870226":"H103","9896907":"L81","9901386":"F151","9945588":"D45","9975959":"M29","ICR151818":"D31","ICR171819":"D53","ICR171804":"D51","ICR042725":"D55","ICR086330":"D13","ICR171803":"D97","ICR191802":"D54","ICR176805":"D43","ICR171807":"D41","ICR146810":"D46","ICR171820":"D42","ICR251819":"D50","ICR141816":"D32","ICR161808":"D08","ICR241813":"D61","ICR121830":"D28","ICR111903":"D15","ICR231808":"D44","DHR115304":"N10","DHR155301":"N13","DSR024901":"K23","DSR177814":"K31","DSR049119":"K15","DSR177816":"K05","DSR197807":"K09","DSR069014":"K16","KSR135802":"J29","MPR236214":"J44","KSR175806":"J37","KSR155801":"J26","KSR215806":"J40","KSR-034931":"J45","MPR166212":"F105","MPR116211":"F26","MPR166213":"F119","MPR146208":"F97","MPR146204":"F127","MPR174407":"F157","MPR166206":"F161","ICR181812":"F146","MPR176206":"F163","MPR174403":"F158","MPR9867475":"F135","MPR176201":"F17","MPR196205":"F125","MPR206201":"F130","MPR176208":"F53","MPR186202":"F122","MPR246204":"F167","MPR156213":"F101","MPR156202":"F98","MPR216208":"F140","MPR176212":"F37","MPR246210":"F155","MPR085311":"F64","MPR095090":"F46","MPR166210":"F103","MPR126228":"F28","MPR146203":"F67","MPR226204":"F143","MPR166211":"F102","MPR176205":"F44","MPR035439":"F152","YSR142815":"H73","YSR162814":"H83","YSR049041":"H50","YSR035736":"H38","YSR182831":"H92","YSR182817":"H89","YSR182821":"H90","YSR152825":"H80","ICR151806":"H76","MPR176215":"Q04","YSR142812":"Q05","YSR095623":"Q02","YSR182814":"Q01","WDR146701":"E56","WDR095425":"E55","WDR045765":"E82","WDR156704":"E85","WDR166705":"E62","MPR104984":"E45","MPR166203":"E61","MPR024881":"E33","WDR166704":"E65","WDR166707":"E67","WDR186701":"E76","WDR077061":"E47","WDR186702":"E77","WDR166703":"E36","WDR166706":"E66","WDR206701":"E78","WDR136701":"E54","MPR236208":"E83","MPR256211":"E59","MPR064841":"K35","MPR206205":"E79","MPR074894":"E39","PHR156809":"F170","JJR181028":"M23","MPR156209":"M30","CMR164411":"L02","CMR174401":"L73","CMR194402":"L75","CMR194403":"L76","CMR087839":"L78","CMR144409":"L20","CMR214402":"L82","CMR077888":"L27","CMR114410":"L57","CMR164405":"L64","CMR114409":"L10","CMR184403":"L05","CMR184413":"L79","CMR194404":"E86","JPR164402":"L07","JPR164420":"L72","CMR154406":"L08","MSR077014":"L25","IMO No.9873307":"G31","MPR-176214":"G25","SGR161013":"G24","SGR231502":"G30","SGR108940":"G15","SGR141503":"G17","SGR181501":"G28","MPR170017":"F153"};
 
     function specNumber(value) {
       const text = String(value ?? '').replace(/,/g, '').trim();
@@ -4972,12 +4937,13 @@ const DATASETS = [
           if (isJindo) Object.keys(older).forEach((key) => { if (merged[key] === null || merged[key] === '') merged[key] = older[key]; });
           byCode.set(code, merged);
         });
-        supabaseSpecRows = [...byCode.values()].map(row => ({
-          code: String(row.psnshp_cd).trim(),
+        shipData = [...byCode.values()].map(row => ({
+          id: `SPEC-${String(row.psnshp_cd).trim()}`,
+          psnshpCd: String(row.psnshp_cd).trim(),
           name: String(row.vessel_name || '').trim(),
           gt: specNumber(row.tonnage),
           capacity: specNumber(row.capacity),
-          crew: specNumber(row.crew),
+          minCrew: specNumber(row.crew),
           speed: specNumber(row.speed),
           launchDate: /^\d{4}-\d{2}-\d{2}$/.test(String(row.launch_date || '').trim()) ? String(row.launch_date).trim() : null,
           // vessel_registry에서 vessel_specs로 옮겨 둔 선박 고유 제원
@@ -4988,166 +4954,42 @@ const DATASETS = [
           engines: specNumber(row.engine_count),
           type: String(row.ship_type || '').trim() || null,
           serviceStartDate: /^\d{4}-\d{2}-\d{2}$/.test(String(row.service_start || '').trim()) ? String(row.service_start).trim() : null
-        })).filter(spec => spec.name);
+        })).filter(ship => ship.name);
         supabaseSpecsLoaded = true;
-        shipData = mergeShipData(firestoreShipRows, supabaseSpecRows);
+        const specUpdated = rows.reduce((max, row) => String(row.updated_at || '') > max ? String(row.updated_at) : max, '');
+        const footerEl = document.getElementById('app-footer-timestamp');
+        if (footerEl && specUpdated) footerEl.textContent = `여객선 제원 업데이트: ${new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long' }).format(new Date(specUpdated))}`;
         pruneFavoriteShipIds();
         rerenderIfVisible('shipData');
       } catch (err) {
-        console.warn('[vessel_specs] 불러오기 실패 - Firestore 제원으로 표시합니다', err);
+        console.warn('[vessel_specs] 불러오기 실패', err);
       }
     }
 
-    // Firestore 선박 ID(즐겨찾기 기준)는 그대로 두고, 제원 값만 Supabase 값으로 덮어쓴다.
-    // Supabase에만 있는 선박은 id 'SPEC-{psnshp_cd}'로 추가한다.
-    function mergeShipData(firestoreRows, specRows) {
-      const base = (firestoreRows || []).map(ship => ({ ...ship }));
-      if (!specRows || !specRows.length) return base;
-
-      const byName = new Map();
-      base.forEach(ship => {
-        const key = normalizeShipName(ship.name);
-        if (!byName.has(key)) byName.set(key, []);
-        byName.get(key).push(ship);
+    // ── 선장 근무표 (Supabase shipinfo_captain_duty, 월마다 한 줄) ──
+    async function fetchCaptainDutyRows(docIds) {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/shipinfo_captain_duty?select=doc_id,year_month,config,updated_at&doc_id=in.(${docIds.join(',')})`, {
+        headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` }, cache: 'no-store'
       });
-
-      // 이름이 같은 (제원 행, Firestore 선박) 후보 쌍을 만든다.
-      // 진수일이 1년 넘게 다르면 이름만 같은 다른 선박(예: 신조선이 이름을 이어받음)으로 보고 제외한다.
-      const YEAR_MS = 366 * 86400000;
-      const pairs = [];
-      specRows.forEach((spec, specIndex) => {
-        const specTime = shipLaunchTime(spec.launchDate);
-        (byName.get(normalizeShipName(spec.name)) || []).forEach(ship => {
-          const shipTime = shipLaunchTime(ship.launchDate);
-          const bothDated = specTime !== null && shipTime !== null;
-          if (bothDated && Math.abs(specTime - shipTime) > YEAR_MS) return;
-          const gtGap = Math.abs((Number(ship.gt) || 0) - (spec.gt ?? 0));
-          const dayGap = bothDated ? Math.abs(specTime - shipTime) / 86400000 : 0;
-          pairs.push({ specIndex, ship, score: gtGap + dayGap / 1000 });
-        });
-      });
-      pairs.sort((a, b) => a.score - b.score); // 총톤수·진수일이 가장 가까운 쌍부터 확정
-
-      // vessel_specs 값이 있는 항목만 덮어쓴다 (값이 비어 있으면 Firestore 값을 그대로 둔다)
-      const applySpecValues = (ship, spec) => {
-        if (spec.gt !== null) ship.gt = spec.gt;
-        if (spec.capacity !== null) ship.capacity = spec.capacity;
-        if (spec.crew !== null) ship.minCrew = spec.crew;
-        if (spec.speed !== null) ship.speed = spec.speed;
-        if (spec.launchDate) ship.launchDate = spec.launchDate;
-        if (spec.length !== null) ship.length = spec.length;
-        if (spec.beam !== null) ship.beam = spec.beam;
-        if (spec.depth !== null) ship.depth = spec.depth;
-        if (spec.propulsion !== null) ship.propulsion = spec.propulsion;
-        if (spec.engines !== null) ship.engines = spec.engines;
-        if (spec.type) ship.type = spec.type;
-        if (spec.serviceStartDate) ship.serviceStartDate = spec.serviceStartDate;
-        ship.psnshpCd = spec.code;
-      };
-
-      const claimedShips = new Set();
-      const matchedSpecs = new Set();
-      pairs.forEach(({ specIndex, ship }) => {
-        if (matchedSpecs.has(specIndex) || claimedShips.has(ship)) return;
-        const spec = specRows[specIndex];
-        matchedSpecs.add(specIndex);
-        claimedShips.add(ship);
-        applySpecValues(ship, spec);
-        ship.specSource = 'supabase';
-      });
-
-      // 2차: 개명한 선박 - 이름은 달라도 총톤수·여객정원·진수일(±31일)이 모두 같으면 같은 선박으로 본다
-      specRows.forEach((spec, specIndex) => {
-        if (matchedSpecs.has(specIndex) || spec.gt === null || spec.capacity === null) return;
-        const specTime = shipLaunchTime(spec.launchDate);
-        if (specTime === null) return;
-        const sameShip = base.find(ship => {
-          if (claimedShips.has(ship)) return false;
-          const shipTime = shipLaunchTime(ship.launchDate);
-          return shipTime !== null
-            && Number(ship.gt) === spec.gt
-            && Number(ship.capacity) === spec.capacity
-            && Math.abs(shipTime - specTime) <= 31 * 86400000;
-        });
-        if (!sameShip) return;
-        matchedSpecs.add(specIndex);
-        claimedShips.add(sameShip);
-        applySpecValues(sameShip, spec);
-        sameShip.name = spec.name; // 현재 선명으로 표시 (ID는 그대로)
-        sameShip.specSource = 'supabase-renamed';
-      });
-
-      const added = [];
-      specRows.forEach((spec, specIndex) => {
-        if (matchedSpecs.has(specIndex)) return;
-        added.push({
-          id: `SPEC-${spec.code}`,
-          name: spec.name,
-          type: spec.type,
-          serviceStartDate: spec.serviceStartDate,
-          gt: spec.gt,
-          capacity: spec.capacity,
-          minCrew: spec.crew,
-          speed: spec.speed,
-          launchDate: spec.launchDate,
-          propulsion: spec.propulsion,
-          engines: spec.engines,
-          length: spec.length,
-          beam: spec.beam,
-          depth: spec.depth,
-          psnshpCd: spec.code,
-          specSource: 'supabase-only'
-        });
-      });
-      return base.concat(added);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
     }
-
-    function subscribeRealtime() {
-      DATASETS.forEach(({ key }) => {
-        onSnapshot(dataDoc(key), (snap) => {
-          if (snap.exists()) {
-            const rows = snap.data().rows || [];
-            assignDataset(key, rows);
-            // 현재 화면이 검색 결과/상세 등이라면 재렌더링 위해 섹션 갱신
-            rerenderIfVisible(key);
-          }
-        }, (err) => console.error(`[${key}] 실시간 구독 오류`, err));
-      });
-
-      onSnapshot(captainDutyDoc(), (snap) => {
-        if (snap.exists()) {
-          captainDutyConfigsByMonth = normalizeCaptainDutyConfigStore(snap.data());
-        } else {
-          captainDutyConfigsByMonth = normalizeCaptainDutyConfigStore();
-        }
-        rerenderIfVisible('captainDutyData');
-      }, (err) => console.error('[captainDutyData] 실시간 구독 오류', err));
-
-      onSnapshot(metaDoc(), (snap) => {
-        if (snap.exists()) updateFooter(snap.data().lastUpdated?.toDate?.() || new Date());
-      });
-    }
-
-    function assignDataset(key, rows) {
-      switch (key) {
-        case 'lawData': lawData = rows; break;
-        case 'shipData':
-          firestoreShipRows = rows;
-          shipData = mergeShipData(firestoreShipRows, supabaseSpecRows);
-          pruneFavoriteShipIds();
-          break;
-        case 'dangerousGoodsData': dangerousGoodsData = rows; break;
-        case 'inspectionData': inspectionData = rows; break;
-        case 'safetyRulesData': safetyRulesData = rows; break;
-      }
-    }
-
     async function loadCaptainDutyConfig() {
-      const snap = await getDoc(captainDutyDoc());
-      captainDutyConfigsByMonth = snap.exists()
-        ? normalizeCaptainDutyConfigStore(snap.data())
-        : normalizeCaptainDutyConfigStore();
+      if (captainDutySaveInFlight) return;
+      try {
+        const rows = await fetchCaptainDutyRows([captainDutyDocId()]);
+        if (captainDutySaveInFlight) return;
+        captainDutySavedAt = Object.fromEntries(rows.map(row => [row.year_month, row.updated_at]));
+        captainDutyConfigsByMonth = normalizeCaptainDutyConfigStore({ monthlyConfigs: Object.fromEntries(rows.map(row => [row.year_month, row.config])) });
+        renderVisibleCaptainDutySections();
+      } catch (error) {
+        console.error('[captain-duty] 불러오기 실패', error);
+      }
     }
+    // 다른 폰에서 고친 내용은 앱을 다시 볼 때 받아온다
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && currentCompanyProfile) loadCaptainDutyConfig();
+    });
 
     function loadFavoriteShipIds() {
       try {
@@ -5172,11 +5014,9 @@ const DATASETS = [
 
     function pruneFavoriteShipIds() {
       const validShipIds = new Set((shipData || []).map(ship => String(ship.id)));
-      // Supabase 제원이 아직 로드되지 않았다면 'SPEC-' 선박(Supabase 전용)은 지우지 않는다
-      const nextFavoriteShipIds = favoriteShipIds.filter(id =>
-        validShipIds.has(String(id)) || (!supabaseSpecsLoaded && String(id).startsWith('SPEC-'))
-      );
-      if (nextFavoriteShipIds.length !== favoriteShipIds.length) {
+      const nextFavoriteShipIds = [...new Set(favoriteShipIds.map(id => OLD_SHIP_ID_TO_CODE[id] ? `SPEC-${OLD_SHIP_ID_TO_CODE[id]}` : id))]
+        .filter(id => validShipIds.has(id));
+      if (nextFavoriteShipIds.join() !== favoriteShipIds.join()) {
         favoriteShipIds = nextFavoriteShipIds;
         saveFavoriteShipIds();
       }
@@ -5204,11 +5044,6 @@ const DATASETS = [
       otherShips.forEach(ship => {
         if ((ship.name || '').toLowerCase().includes(normalizedTerm) || (ship.type || '').toLowerCase().includes(normalizedTerm)) {
           filteredShipIds.add(String(ship.id));
-        }
-      });
-      (inspectionData || []).forEach(finding => {
-        if ((finding.details || '').toLowerCase().includes(normalizedTerm)) {
-          filteredShipIds.add(String(finding.shipId));
         }
       });
       return otherShips.filter(ship => filteredShipIds.has(String(ship.id)));
@@ -7238,16 +7073,15 @@ const DATASETS = [
     let captainDutyAllLoading = null;
     function loadAllCaptainDutyData(force = false) {
       if (captainDutyAllLoading && !force) return captainDutyAllLoading;
-      captainDutyAllLoading = Promise.all(CAPTAIN_DUTY_COMPANIES.map(async (company) => {
-        try {
-          const snap = await getDoc(doc(db, 'datasets', company.captainDocId));
-          return [company.captainDocId, snap.exists() ? snap.data() : null];
-        } catch (error) {
-          console.warn('[captain-duty] load failed', company.captainDocId, error);
-          return [company.captainDocId, null];
-        }
-      })).then((entries) => {
-        captainDutyAllData = Object.fromEntries(entries);
+      captainDutyAllLoading = fetchCaptainDutyRows(CAPTAIN_DUTY_COMPANIES.map(company => company.captainDocId)).then((rows) => {
+        captainDutyAllData = {};
+        rows.forEach((row) => {
+          (captainDutyAllData[row.doc_id] ||= { monthlyConfigs: {} }).monthlyConfigs[row.year_month] = row.config;
+        });
+        return captainDutyAllData;
+      }).catch((error) => {
+        console.warn('[captain-duty] load failed', error);
+        captainDutyAllLoading = null;
         return captainDutyAllData;
       });
       return captainDutyAllLoading;
@@ -8143,38 +7977,19 @@ const DATASETS = [
       }
     }
 
-    async function saveDatasetToFirestore(key, rows) {
-      await setDoc(dataDoc(key), { rows }, { merge: true });
-    }
-
-    async function bumpMetaTimestamp() {
-      await setDoc(metaDoc(), { lastUpdated: serverTimestamp() }, { merge: true });
-    }
-
     async function saveCaptainDutyConfig(config) {
       const normalized = normalizeCaptainDutyConfig(config);
-      const snap = await getDoc(captainDutyDoc());
-      const latestStore = snap.exists()
-        ? normalizeCaptainDutyConfigStore(snap.data())
-        : {};
-      captainDutyConfigsByMonth = {
-        ...latestStore,
-        [normalized.yearMonth]: normalized
-      };
-      await setDoc(captainDutyDoc(), { monthlyConfigs: captainDutyConfigsByMonth });
-      await bumpMetaTimestamp();
-    }
-
-    async function saveAllDatasets(payload) {
-      // payload: { lawData?, shipData?, dangerousGoodsData?, inspectionData?, safetyRulesData? }
-      const saves = [];
-      for (const { key } of DATASETS) {
-        if (payload[key]) {
-          saves.push(saveDatasetToFirestore(key, payload[key]));
-        }
+      const { yearMonth } = normalized;
+      try {
+        const { updatedAt } = await callAccess('duty-save', {
+          token: getAccessToken(), companyId: currentCompanyProfile?.id, config: normalized, baseUpdatedAt: captainDutySavedAt[yearMonth] || null
+        });
+        captainDutySavedAt[yearMonth] = updatedAt;
+        captainDutyConfigsByMonth = { ...captainDutyConfigsByMonth, [yearMonth]: normalized };
+      } catch (error) {
+        if (error.status === 409) setTimeout(loadCaptainDutyConfig, 0); // 다른 폰이 먼저 고침: 최신 내용을 다시 받는다
+        throw error;
       }
-      await Promise.all(saves);
-      await bumpMetaTimestamp();
     }
 
     // ===============================
@@ -8330,8 +8145,8 @@ const DATASETS = [
         </div>
         <div id="dangerous-goods-btn" class="category-card bg-slate-800 p-4 md:p-5 rounded-2xl text-center border border-slate-700 cursor-pointer hover:border-amber-500 min-h-[144px] flex flex-col items-center justify-center">
           <i class="fa-solid fa-triangle-exclamation text-2xl md:text-3xl text-amber-400 mb-3"></i>
-          <h2 class="text-sm md:text-lg font-semibold leading-tight">위험물<br>정보</h2>
-          <p class="text-slate-400 text-[11px] md:text-sm mt-2 leading-tight">위험물 조회</p>
+          <h2 class="text-sm md:text-lg font-semibold leading-tight">위험물<br>·법령</h2>
+          <p class="text-slate-400 text-[11px] md:text-sm mt-2 leading-tight">위험물 · 여객선 법령 검색</p>
         </div>
       </div>`;
 
@@ -8347,32 +8162,12 @@ const DATASETS = [
       'vehicle-loading-section': document.getElementById('vehicle-loading-section'),
       'visibility-limit-section': document.getElementById('visibility-limit-section'),
       'dangerous-goods-search-section': document.getElementById('dangerous-goods-search-section'),
+      'law-section': document.getElementById('law-section'),
       'data-management-section': document.getElementById('data-management-section'),
       'company-home-section': document.getElementById('company-home-section'),
       'duty-schedule-section': document.getElementById('duty-schedule-section'),
       'vessel-schedule-section': document.getElementById('vessel-schedule-section'),
     };
-
-    function updateFooter(dateObj) {
-      const timestampSpan = document.getElementById('app-footer-timestamp');
-      if (timestampSpan) {
-        const formatted = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long', timeStyle: 'short' }).format(dateObj);
-        timestampSpan.textContent = `데이터 최종 업데이트: ${formatted}`;
-      }
-    }
-
-    async function updateFooterFromMeta() {
-      const snap = await getDoc(metaDoc());
-      if (snap.exists()) {
-        const ts = snap.data().lastUpdated?.toDate?.();
-        if (ts) updateFooter(ts);
-      } else {
-        const timestampSpan = document.getElementById('app-footer-timestamp');
-        if (timestampSpan) {
-          timestampSpan.textContent = '데이터가 없습니다. 관리자 메뉴에서 업로드해주세요.';
-        }
-      }
-    }
 
     function switchView(targetId, params = null) {
       if (targetId !== 'captain-duty-section' && targetId !== 'vessel-schedule-section') {
@@ -8447,24 +8242,19 @@ const DATASETS = [
 
       switch (sectionId) {
         case 'data-management-section':
-          headerSubtitle.textContent = '데이터 관리 (엑셀 업로드 / 보안 설정)';
+          headerSubtitle.textContent = '관리자 (회원가입 허가 / 보안 설정)';
           section.innerHTML = `
             <div class="flex items-center gap-4 mb-8">
               <button class="back-btn" data-target="main-menu" title="뒤로 가기"><i class="fa-solid fa-arrow-left"></i></button>
             </div>
             
-            <!-- Upload Card -->
-            <div class="bg-slate-800 p-6 rounded-lg border border-slate-700 text-center mb-6">
-              <i class="fa-solid fa-file-excel text-5xl text-green-400 mb-4"></i>
-              <h3 class="text-xl font-semibold mb-2">데이터 파일 업로드</h3>
-              <p class="text-slate-400 mb-6">"법령", "여객선", "위험물", "지적사항", "설비 최소 비치 수량" 시트를 포함한 엑셀(.xlsx) 파일을 선택하세요.</p>
-              <label for="excel-upload" class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg transition duration-300 cursor-pointer">
-                <i class="fa-solid fa-upload mr-2"></i> 엑셀 파일 선택
-              </label>
-              <input type="file" id="excel-upload" class="hidden" accept=".xlsx, .xls" />
-              <div id="upload-status" class="mt-4 text-sm"></div>
+            <!-- 회원가입 허가 -->
+            <div class="bg-slate-800 p-6 rounded-lg border border-slate-700 mb-6">
+              <h3 class="text-xl font-semibold mb-2 text-center">회원가입 허가</h3>
+              <p class="text-slate-400 mb-4 text-center text-sm">선사 비밀번호로 들어온 사람은 여기서 허가해야 앱을 쓸 수 있습니다.</p>
+              <div id="access-member-list"><p class="text-center text-sm text-slate-500">불러오는 중...</p></div>
             </div>
-            
+
             <!-- Password Change Card -->
             <div class="bg-slate-800 p-6 rounded-lg border border-slate-700 text-center">
               <i class="fa-solid fa-key text-5xl text-cyan-400 mb-4"></i>
@@ -8482,20 +8272,7 @@ const DATASETS = [
               <div id="company-pw-list" class="space-y-2"><p class="text-center text-sm text-slate-500">불러오는 중...</p></div>
             </div>`;
           renderCompanyPasswordList();
-          break;
-
-        case 'law-search-section':
-          headerSubtitle.textContent = '법령 검색';
-          section.innerHTML = `
-            <div class="flex items-center gap-4 mb-8">
-              <button class="back-btn" data-target="main-menu"><i class="fa-solid fa-arrow-left"></i></button>
-              <div class="relative w-full">
-                <input type="text" id="lawSearchInput" class="input-style" placeholder="법령, 조항, 내용 검색..." />
-                <i class="fa-solid fa-search input-icon"></i>
-              </div>
-            </div>
-            <div id="law-results-container" class="grid grid-cols-1 gap-4"></div>`;
-          setTimeout(() => displayLawResults(lawData, section.querySelector('#law-results-container')), 0);
+          renderAccessMembers();
           break;
 
         case 'weather-section':
@@ -8538,7 +8315,7 @@ const DATASETS = [
             <div class="flex items-center gap-4 mb-8">
               <button class="back-btn" data-target="main-menu"><i class="fa-solid fa-arrow-left"></i></button>
               <div class="relative w-full">
-                <input type="text" id="shipSearchInput" class="input-style" placeholder="여객선 이름, 선종, 지적사항 검색..." />
+                <input type="text" id="shipSearchInput" class="input-style" placeholder="여객선 이름, 선종 검색..." />
                 <i class="fa-solid fa-search input-icon"></i>
               </div>
             </div>
@@ -8579,7 +8356,7 @@ const DATASETS = [
                     </button>
                   </div>
                   <div class="relative mb-4">
-                    <input type="text" id="shipSearchInput" class="input-style" placeholder="선박명, 선종, 지적사항으로 타선박 검색..." />
+                    <input type="text" id="shipSearchInput" class="input-style" placeholder="선박명, 선종으로 타선박 검색..." />
                     <i class="fa-solid fa-search input-icon"></i>
                   </div>
                   <div id="ship-results-container" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
@@ -8716,16 +8493,23 @@ const DATASETS = [
           requestAnimationFrame(() => renderVehicleLoadingSection(section));
           break;
 
+        case 'law-section':
+          headerSubtitle.textContent = '법령 검색';
+          renderLawSection(section);
+          break;
+
         case 'dangerous-goods-search-section':
           headerSubtitle.textContent = '위험물 검색';
           section.innerHTML = `
-            <div class="flex items-center gap-4 mb-8">
-              <button class="back-btn" data-target="main-menu"><i class="fa-solid fa-arrow-left"></i></button>
+            ${goodsLawTabs('dangerous-goods-search-section')}
+            <div class="flex items-center gap-4 mb-4">
+              ${currentCompanyProfile ? '' : '<button class="back-btn" data-target="main-menu"><i class="fa-solid fa-arrow-left"></i></button>'}
               <div class="relative w-full">
-                <input type="text" id="dangerousGoodsSearchInput" class="input-style" placeholder="UN번호, 품명 검색..." />
+                <input type="text" id="dangerousGoodsSearchInput" class="input-style" placeholder="UN번호, 품명(한글·영문) 검색..." />
                 <i class="fa-solid fa-search input-icon"></i>
               </div>
             </div>
+            <p class="mb-4 text-xs leading-relaxed text-slate-400">「위험물 선박운송 기준」 별표 1(2026. 6. 21. 시행) 기준입니다. 여객이 탄 배에는 염산·황산·액체산소 등을 실은 탱크로리를 따로 금지합니다(위험물 선박운송 및 저장규칙 제27조).</p>
             <div id="dangerous-goods-results-container" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>`;
           setTimeout(() => displayDangerousGoodsResults(dangerousGoodsData, section.querySelector('#dangerous-goods-results-container')), 0);
           break;
@@ -8737,7 +8521,6 @@ case 'ship-detail-section':
     headerSubtitle.textContent = `'${ship.name}' 상세 정보`;
     const shipAge = getShipAge(ship.launchDate);
     const isFavorite = isFavoriteShip(ship.id);
-    const findings = inspectionData.filter(item => String(item.shipId) === String(ship.id));
 
             const shipDetailsHtml = `
               <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 text-slate-300">
@@ -8757,57 +8540,6 @@ case 'ship-detail-section':
                 <p><i class="fa-solid fa-ruler-vertical icon-style"></i> <span class="font-semibold text-slate-400">깊이:</span> ${formatNumber(ship.depth, 'm')}</p>
               </div>`;
 
-            let findingsHtml = '<div class="mt-8"><h3 class="text-2xl font-bold mb-4 text-amber-400">최근 지적사항</h3>';
-            if (findings.length > 0) {
-              const groupedFindings = findings.reduce((acc, item) => {
-                (acc[item.category] = acc[item.category] || []).push(item);
-                return acc;
-              }, {});
-
-              findingsHtml += '<div class="space-y-4">';
-              for (const category in groupedFindings) {
-                const itemsInCategory = groupedFindings[category];
-                itemsInCategory.sort((a, b) => new Date(formatShipDate(b.date)) - new Date(formatShipDate(a.date)));
-
-                findingsHtml += `<div><h4 class="text-lg font-semibold text-slate-300 mb-2">${category} (${itemsInCategory.length}건)</h4><div class="space-y-2">`;
-                itemsInCategory.forEach(item => {
-                  const inspectionType = item.inspectionType || '정보 없음';
-                  findingsHtml += `<div class="finding-item bg-slate-700/50 rounded-lg border border-slate-600">
-                    <div class="finding-toggle p-4 cursor-pointer flex justify-between items-center">
-                      <p class="font-semibold text-sky-400">${item.details || '내용 없음'}</p>
-                      <i class="fa-solid fa-chevron-down chevron-icon text-slate-400"></i>
-                    </div>
-                    <div class="finding-details px-4">
-                      <p class="py-4 border-t border-slate-600 text-slate-400 text-sm">${formatShipDate(item.date)} [${inspectionType}]</p>
-                    </div>
-                  </div>`;
-                });
-                findingsHtml += '</div></div>';
-              }
-              findingsHtml += '</div>';
-            } else {
-              findingsHtml += '<div class="text-center p-6 bg-slate-800 rounded-lg text-slate-400">최근 지적사항이 없습니다.</div>';
-            }
-            findingsHtml += '</div>';
-
-            const calculatorHtml = `
-              <div id="safety-calculator-section" class="mt-8">
-                <h3 class="text-2xl font-bold mb-4 text-green-400">설비 최소 비치 수량</h3>
-                <div class="bg-slate-800 p-6 rounded-lg border border-slate-700">
-                  <div class="mb-4">
-                    <label for="navigation-area" class="block text-sm font-medium text-slate-300 mb-2">항해 구역 선택</label>
-                    <select id="navigation-area" class="w-full p-3 bg-slate-700 border border-slate-600 rounded-lg text-white focus:ring-2 focus:ring-green-500 focus:border-green-500 transition">
-                      <option value="smooth">평수구역</option>
-                      <option value="coastal">연해구역</option>
-                    </select>
-                  </div>
-                  <button id="calculate-safety-btn" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg transition duration-300">
-                    <i class="fa-solid fa-calculator mr-2"></i> 최소 수량 계산하기
-                  </button>
-                  <div id="safety-results-container" class="mt-6 space-y-3"></div>
-                </div>
-              </div>`;
-
  section.innerHTML = `
       <div class="flex items-center gap-4 mb-8">
         <button class="back-btn" data-target="ship-search-section"><i class="fa-solid fa-arrow-left"></i></button>
@@ -8820,31 +8552,7 @@ case 'ship-detail-section':
         </div>
       </div>
 
-      <!-- Tab Container -->
-      <div class="tab-container">
-        <!-- Tab Button List -->
-        <div class="border-b border-slate-700 mb-6" role="tablist">
-          <button class="tab-btn active" data-target="#panel-specs" role="tab">여객선 제원</button>
-          <button class="tab-btn" data-target="#panel-findings" role="tab">최근 지적사항</button>
-          <button class="tab-btn" data-target="#panel-equipment" role="tab">설비 최소 수량</button>
-        </div>
-
-        <!-- Tab Panels -->
-        <div>
-          <!-- Panel 1: Specs (Active by default) -->
-          <div id="panel-specs" role="tabpanel">
-            <div class="bg-slate-800 p-6 rounded-lg border border-slate-700">${shipDetailsHtml}</div>
-          </div>
-          <!-- Panel 2: Findings (Hidden by default) -->
-          <div id="panel-findings" role="tabpanel" class="hidden">
-            ${findingsHtml}
-          </div>
-          <!-- Panel 3: Equipment (Hidden by default) -->
-          <div id="panel-equipment" role="tabpanel" class="hidden">
-            ${calculatorHtml}
-          </div>
-        </div>
-      </div>`;
+      <div class="bg-slate-800 p-6 rounded-lg border border-slate-700">${shipDetailsHtml}</div>`;
       // --- ---
   }
   break;
@@ -8909,51 +8617,6 @@ case 'ship-detail-section':
     // ===============================
     // 6) Display Functions (Search Results)
     // ===============================
-    function displayLawResults(data, container) {
-      if (!container) return;
-      container.innerHTML = data?.length ? data.map((item) => {
-        const contentSnippet = (item.content || '').substring(0, 100);
-        return `<div class="law-card bg-slate-800 p-5 rounded-lg border border-slate-700 cursor-pointer" data-law-id="${item.id}">
-          <div class="flex justify-between items-center mb-2">
-            <h2 class="text-lg font-bold text-cyan-400">${item.category} - ${item.title}</h2>
-            <span class="text-xs font-mono bg-slate-700 px-2 py-1 rounded">${item.article}</span>
-          </div>
-          <p class="text-slate-400 text-sm">${contentSnippet}${(item.content || '').length > 100 ? '...' : ''}</p>
-        </div>`;
-      }).join('') : `<div class="text-center p-6 bg-slate-800 rounded-lg">검색 결과가 없습니다.</div>`;
-    }
-
-    function displayShipResultsLegacy(data, container, term = '') {
-      if (!container) return;
-      if (!data?.length) { container.innerHTML = `<div class="text-center p-6 bg-slate-800 rounded-lg col-span-full">검색된 여객선이 없습니다.</div>`; return; }
-      container.innerHTML = data.map(s => {
-        let matchContext = '';
-        if (term) {
-          const nameMatch = (s.name || '').toLowerCase().includes(term);
-          const typeMatch = (s.type || '').toLowerCase().includes(term);
-          if (!nameMatch && !typeMatch) {
-            const matchingFinding = (inspectionData || []).find(f => String(f.shipId) === String(s.id) && (f.details || '').toLowerCase().includes(term));
-            if (matchingFinding) matchContext = `<p class="text-xs text-amber-400 mt-2 bg-amber-900/50 p-2 rounded-md"><i class=\"fa-solid fa-magnifying-glass-plus mr-1\"></i>지적사항에서 발견: \"${highlight((matchingFinding.details || '').substring(0,50), term)}...\"</p>`;
-          }
-        }
-        return `<div class="ship-card bg-slate-800 p-5 rounded-lg border border-slate-700 cursor-pointer" data-ship-id="${s.id}"><h3 class="text-xl font-bold text-sky-400 mb-2">${highlight(s.name || '', term)}</h3><p class="text-sm text-slate-300"><i class="fa-solid fa-tag icon-style"></i>${highlight(s.type || '', term)}</p>${matchContext}</div>`;
-      }).join('');
-    }
-
-    function getShipMatchContext(ship, term = '') {
-      if (!term) return '';
-      const nameMatch = (ship.name || '').toLowerCase().includes(term);
-      const typeMatch = (ship.type || '').toLowerCase().includes(term);
-      if (nameMatch || typeMatch) return '';
-
-      const matchingFinding = (inspectionData || []).find(f =>
-        String(f.shipId) === String(ship.id) && (f.details || '').toLowerCase().includes(term)
-      );
-      if (!matchingFinding) return '';
-
-      return `<p class="text-xs text-amber-400 mt-3 bg-amber-900/50 p-2 rounded-md"><i class="fa-solid fa-magnifying-glass-plus mr-1"></i>지적사항에서 발견: "${highlight((matchingFinding.details || '').substring(0, 50), term)}..."</p>`;
-    }
-
     function renderShipCard(ship, { term = '' } = {}) {
       const favorite = isFavoriteShip(ship.id);
       const favoriteLabel = favorite ? '즐겨찾기 해제' : '즐겨찾기 등록';
@@ -8974,7 +8637,6 @@ case 'ship-detail-section':
             <i class="${favorite ? 'fa-solid' : 'fa-regular'} fa-star"></i>
           </button>
         </div>
-        ${getShipMatchContext(ship, term)}
       </div>`;
     }
 
@@ -8990,23 +8652,22 @@ case 'ship-detail-section':
 
     function displayDangerousGoodsResults(data, container, term = '') {
       if (!container) return;
-      container.innerHTML = data?.length ? data.map(item => {
+      // 전부 그리면 휴대폰이 느려져 100건까지만 보여 준다
+      const shown = (data || []).slice(0, 100);
+      const more = (data?.length || 0) > shown.length ? `<p class="md:col-span-2 text-center text-sm text-slate-400">전체 ${data.length.toLocaleString()}건 중 ${shown.length}건만 보입니다. UN번호나 품명으로 찾아 주세요.</p>` : '';
+      const verdictStyles = { '금지': ['여객선 선적 금지', 'bg-red-800 text-red-100', 'fa-ban'], '조건부': ['여객선 조건부 선적', 'bg-amber-700 text-amber-50', 'fa-circle-exclamation'], '가능': ['여객선 선적 가능', 'bg-emerald-800 text-emerald-50', 'fa-circle-check'] };
+      container.innerHTML = shown.length ? shown.map(item => {
         const stowageMethodDisplay = item['적재방법'] || '정보 없음';
         const characteristicsDisplay = item['특성'] || '정보 없음';
-        let isProhibited = false;
-        const prohibitedCodes = ['04','08','12','14','15','D','E'];
-        const stowageRegex = /적재방법\s*([A-Z\d]+)\.?/i;
-        const match = stowageMethodDisplay.match(stowageRegex);
-        if (match) {
-          const code = match[1];
-          if (prohibitedCodes.includes(code.toUpperCase())) isProhibited = true;
-        }
-        const prohibitionNotice = isProhibited ? `
+        const [verdictText, verdictColor, verdictIcon] = verdictStyles[item['판정']] || ['여객선 선적 확인 필요', 'bg-slate-600 text-white', 'fa-circle-question'];
+        const prohibitionNotice = `
           <div class="mt-4">
-            <span class="inline-flex items-center bg-red-800 text-red-100 text-sm font-bold px-3 py-1 rounded-full">
-              <i class="fa-solid fa-ban mr-2"></i> 여객선 선적 금지
+            <span class="inline-flex items-center ${verdictColor} text-sm font-bold px-3 py-1 rounded-full">
+              <i class="fa-solid ${verdictIcon} mr-2"></i> ${verdictText}
             </span>
-          </div>` : '';
+            ${item['판정설명'] ? `<p class="mt-2 text-sm text-slate-200">${escapeHtml(item['판정설명'])}</p>` : ''}
+          </div>`;
+        const classDisplay = [item['등급'] && `등급 ${item['등급']}`, item['부등급'] && `부등급 ${item['부등급']}`, item['용기등급'] && `용기등급 ${item['용기등급']}`].filter(Boolean).join(' · ');
         const unNumberDisplay = item['UN No.'] ? String(item['UN No.']).padStart(4, '0') : 'N/A';
         return `
           <div class="dangerous-goods-card flex flex-col h-full bg-slate-800 p-6 rounded-lg border border-slate-700">
@@ -9018,10 +8679,12 @@ case 'ship-detail-section':
               <div>
                 <h3 class="font-semibold text-slate-400 text-sm mb-1">품목</h3>
                 <p class="text-lg font-bold text-amber-400 break-words" style="white-space: pre-wrap;">${highlight(item['품목'] || '정보 없음', term)}</p>
+                ${item['영문'] ? `<p class="mt-1 text-xs text-slate-400 break-words">${highlight(item['영문'], term)}</p>` : ''}
+                ${classDisplay ? `<p class="mt-1 text-xs font-semibold text-slate-300">${escapeHtml(classDisplay)}</p>` : ''}
               </div>
               <div>
                 <h3 class="font-semibold text-slate-400 text-sm mb-1">적재 방법</h3>
-                <p class="text-sm text-slate-200 leading-relaxed">${highlight(stowageMethodDisplay, term)}</p>
+                <p class="text-sm text-slate-200 leading-relaxed" style="white-space: pre-wrap;">${highlight(stowageMethodDisplay, term)}</p>
               </div>
               <div>
                 <h3 class="font-semibold text-slate-400 text-sm mb-1">특성</h3>
@@ -9030,8 +8693,149 @@ case 'ship-detail-section':
             </div>
             ${prohibitionNotice}
           </div>`;
-      }).join('') : `<div class="text-center p-6 bg-slate-800 rounded-lg md:col-span-2">검색된 위험물이 없습니다.</div>`;
+      }).join('') + more : `<div class="text-center p-6 bg-slate-800 rounded-lg md:col-span-2">검색된 위험물이 없습니다.</div>`;
     }
+
+    // 위험물·법령은 한 메뉴로 묶고 위쪽 버튼으로 오간다
+    function goodsLawTabs(active) {
+      return `<div class="mb-4 grid grid-cols-2 gap-2">${[['dangerous-goods-search-section', '위험물'], ['law-section', '법령']].map(([id, name]) => `
+        <button type="button" data-goods-law-tab="${id}" class="rounded-lg border py-2 text-sm font-bold ${id === active ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200' : 'border-slate-700 bg-slate-800 text-slate-300'}">${name}</button>`).join('')}</div>`;
+    }
+
+    // ===============================
+    // 6-1) 법령 검색 (Supabase shipinfo_law_*, 여러 법령을 섞어서 찾는다)
+    // ===============================
+    let lawDocs = null, lawCompares = [], lawSearchSeq = 0;
+    async function lawFetch(path, body) {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+        method: body ? 'POST' : 'GET',
+        headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }
+    async function loadLawDocs() {
+      if (lawDocs) return;
+      const [docs, compares] = await Promise.all([lawFetch('shipinfo_law_docs?select=*&order=sort.asc'), lawFetch('shipinfo_law_compares?select=*&order=id.asc')]);
+      lawDocs = new Map(docs.map(doc => [doc.id, doc]));
+      lawCompares = compares;
+    }
+    function lawMark(text, words) {
+      const pattern = words.map(word => escapeHtml(word).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+      const safe = escapeHtml(text);
+      return pattern ? safe.replace(new RegExp(pattern, 'gi'), '<mark class="rounded bg-yellow-400 px-0.5 text-black">$&</mark>') : safe;
+    }
+    // 별표 원문의 표 태그만 살리고 나머지는 모두 글자로 처리한다
+    function renderLawMarkup(markup, words) {
+      return markup.split(/(<\/?(?:table|tr|th|td|br|sup|sub)(?: (?:colspan|rowspan)="\d+")*>)/).map((part, i) => i % 2 ? part : lawMark(part, words)).join('');
+    }
+    function lawSnippet(body, words) {
+      const lower = body.toLowerCase();
+      const at = Math.max(0, Math.min(...words.map(word => lower.indexOf(word.toLowerCase())).filter(i => i >= 0), body.length) - 40);
+      const start = at >= body.length - 40 ? 0 : at;
+      return `${start ? '…' : ''}${body.slice(start, start + 150)}${body.length > start + 150 ? '…' : ''}`;
+    }
+    function renderLawCompare(compare) {
+      return `<details class="rounded-xl border border-amber-400/40 bg-amber-500/10 p-4" open>
+        <summary class="cursor-pointer font-bold text-amber-200">법령 비교: ${escapeHtml(compare.title)}</summary>
+        <p class="mt-2 text-sm text-slate-200">${escapeHtml(compare.summary)}</p>
+        <div class="mt-3 space-y-2">${compare.items.map(item => `<div class="rounded-lg bg-slate-900/60 p-3 text-sm">
+          <p class="font-bold text-cyan-300">${escapeHtml(lawDocs.get(item.doc)?.name || '')} ${escapeHtml(item.article)}</p>
+          <p class="mt-1 text-slate-300"><b class="text-white">적용되는 배</b> ${escapeHtml(item.target)}</p>
+          <p class="mt-1 text-slate-300"><b class="text-white">내용</b> ${escapeHtml(item.rule)}</p>
+          <button type="button" class="mt-2 text-xs text-cyan-300 underline" data-law-open="${escapeHtml(item.doc)}" data-law-article="${escapeHtml(item.article.match(/^(?:제\d+조|별표 \d+)(?:의\d+)?/)?.[0] || '')}">${item.article.startsWith('별표') ? '별표' : '조문'} 보기</button>
+        </div>`).join('')}</div>
+        <p class="mt-2 text-xs text-slate-400">${escapeHtml(compare.checked_on)}에 조문을 보고 정리한 요약입니다. 실제 적용은 조문으로 확인하세요.</p>
+      </details>`;
+    }
+    async function runLawSearch(term) {
+      const container = document.getElementById('law-results');
+      if (!container) return;
+      const seq = ++lawSearchSeq;
+      const words = term.split(/\s+/).filter(Boolean);
+      try {
+        await loadLawDocs();
+        if (term.length < 2) {
+          if (seq !== lawSearchSeq) return;
+          container.innerHTML = `<p class="mb-3 text-sm text-slate-400">두 글자 이상 적으면 법령 ${lawDocs.size}개에서 한꺼번에 찾습니다.</p>
+            <div class="space-y-2">${[...lawDocs.values()].map(doc => `<a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener" class="block rounded-lg border border-slate-700 bg-slate-800 px-4 py-3">
+              <span class="text-sm font-bold text-white">${escapeHtml(doc.name)}</span>
+              <span class="block text-xs text-slate-400">${escapeHtml(doc.kind)} · 시행 ${escapeHtml(doc.effective || '-')} · 받은 날 ${new Date(doc.fetched_at).toLocaleDateString('ko-KR')}</span></a>`).join('')}</div>`;
+          return;
+        }
+        const rows = await lawFetch('rpc/shipinfo_law_search', { q: term });
+        if (seq !== lawSearchSeq) return;
+        const compares = lawCompares.filter(compare => words.some(word => compare.keywords.some(key => key.includes(word) || word.includes(key))));
+        const groups = new Map();
+        rows.forEach(row => { if (!groups.has(row.doc_id)) groups.set(row.doc_id, []); groups.get(row.doc_id).push(row); });
+        const total = rows[0]?.total || 0;
+        container.innerHTML = `<div class="space-y-4">${compares.map(renderLawCompare).join('')}
+          <p class="text-sm text-slate-400">${rows.length ? `법령 ${groups.size}개에서 조문·별표 ${total}건${total > rows.length ? ` (관련 높은 ${rows.length}건만 표시)` : ''}` : '찾는 말이 들어 있는 조문이나 별표가 없습니다.'}</p>
+          ${[...groups].map(([docId, list]) => {
+            const doc = lawDocs.get(docId);
+            return `<section class="rounded-xl border border-slate-700 bg-slate-800 p-4">
+              <h3 class="font-bold text-cyan-300">${escapeHtml(doc.name)} <span class="text-xs font-normal text-slate-400">${escapeHtml(doc.kind)} · 시행 ${escapeHtml(doc.effective || '-')}</span></h3>
+              ${doc.applies ? `<p class="mt-1 text-xs text-slate-300"><b class="text-amber-200">적용 대상</b> ${escapeHtml(doc.applies)}${doc.applies_article ? ` (${escapeHtml(doc.applies_article)})` : ''}</p>` : ''}
+              <div class="mt-3 space-y-2">${list.map(row => `<button type="button" class="block w-full rounded-lg bg-slate-900/60 p-3 text-left" data-law-open="${escapeHtml(docId)}" data-law-seq="${row.seq}">
+                <span class="block text-sm font-bold text-white">${escapeHtml(row.article)} ${lawMark(row.title, words)}</span>
+                <span class="mt-1 block text-xs leading-relaxed text-slate-300">${lawMark(lawSnippet(row.body, words), words)}</span></button>`).join('')}</div>
+            </section>`;
+          }).join('')}</div>`;
+      } catch (error) {
+        if (seq !== lawSearchSeq) return;
+        console.error('[법령]', error);
+        container.innerHTML = '<p class="text-center text-sm text-red-400">법령을 불러오지 못했습니다. 잠시 뒤 다시 해주세요.</p>';
+      }
+    }
+    async function openLawArticle({ lawOpen: docId, lawSeq, lawArticle }) {
+      const doc = lawDocs?.get(docId);
+      if (!doc) return;
+      try {
+        const filter = lawSeq ? `seq=eq.${Number(lawSeq)}` : `article=eq.${encodeURIComponent(lawArticle)}`;
+        const [row] = await lawFetch(`shipinfo_law_articles?select=*&doc_id=eq.${encodeURIComponent(docId)}&${filter}&limit=1`);
+        if (!row) throw new Error('조문 없음');
+        const words = (document.getElementById('lawSearchInput')?.value || '').trim().split(/\s+/).filter(Boolean);
+        const cited = [...new Set([...row.body.replace(/「[^」]*」[^,.]{0,15}별표/g, '').matchAll(/별표 ?(\d+(?:의\d+)?)/g)].map(m => `별표 ${m[1]}`))].filter(name => name !== row.article);
+        const annexes = cited.length ? await lawFetch(`shipinfo_law_articles?select=seq,article,title&doc_id=eq.${encodeURIComponent(docId)}&article=in.(${encodeURIComponent(cited.map(name => `"${name}"`).join(','))})&order=seq.asc`) : [];
+        showModal(doc.name, `<p class="font-bold text-white">${escapeHtml(row.article)} ${escapeHtml(row.title)}</p>
+          ${row.chapter ? `<p class="text-xs text-slate-400">${escapeHtml(row.chapter)}</p>` : ''}
+          ${row.markup ? `<div class="law-annex mt-3 whitespace-pre-wrap text-sm leading-relaxed text-slate-200">${renderLawMarkup(row.markup, words)}</div>`
+            : `<p class="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-slate-200">${lawMark(row.body, words)}</p>`}
+          ${annexes.map(annex => `<button type="button" class="mt-3 block w-full rounded-lg bg-slate-900/60 p-3 text-left text-sm font-bold text-cyan-300" data-law-open="${escapeHtml(docId)}" data-law-seq="${annex.seq}">${escapeHtml(annex.article)} ${escapeHtml(annex.title)} 보기</button>`).join('')}
+          <a href="${escapeHtml(doc.url)}" target="_blank" rel="noopener" class="mt-4 inline-block text-sm text-cyan-300 underline">국가법령정보센터 원문 (그림·서식)</a>`);
+        modalBody.querySelectorAll('.law-annex td').forEach(td => { if (td.textContent.length > 50) td.style.minWidth = '220px'; });
+        modalBody.scrollTop = 0;
+      } catch (error) {
+        alert('조문을 불러오지 못했습니다.');
+      }
+    }
+    function renderLawSection(section) {
+      section.innerHTML = `
+        ${goodsLawTabs('law-section')}
+        <div class="mb-6 flex items-center gap-4">
+          ${currentCompanyProfile ? '' : '<button class="back-btn" data-target="main-menu"><i class="fa-solid fa-arrow-left"></i></button>'}
+          <div class="relative w-full">
+            <input type="search" id="lawSearchInput" class="input-style" placeholder="예: 구명조끼, 출항 통제, 음주" />
+            <i class="fa-solid fa-search input-icon"></i>
+          </div>
+        </div>
+        <div id="law-results"></div>`;
+      let timer = null;
+      section.querySelector('#lawSearchInput').addEventListener('input', (e) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => runLawSearch(e.target.value.trim()), 350);
+      });
+      section.querySelector('#law-results').addEventListener('click', (e) => {
+        const button = e.target.closest('[data-law-open]');
+        if (button) openLawArticle(button.dataset);
+      });
+      runLawSearch('');
+    }
+    modalBody.addEventListener('click', (e) => {
+      const button = e.target.closest('[data-law-open]');
+      if (button) openLawArticle(button.dataset);
+    });
 
     // ===============================
     // 7) Modal Functions
@@ -9668,53 +9472,6 @@ case 'ship-detail-section':
 // 8) Main Event Listeners (Click, Input, Keydown)
     // ===============================
     document.addEventListener('click', async (e) => {
-      const toggle = e.target.closest('.finding-toggle'); if (toggle) { toggle.parentElement.classList.toggle('open'); return; }
-      
-      const lawCard = e.target.closest('.law-card');
-      if (lawCard) {
-        const lawId = parseInt(lawCard.dataset.lawId);
-        const law = (lawData || []).find(l => String(l.id) === String(lawId));
-        if (law) showModal(`${law.category} - ${law.article}`, `<strong class="text-base text-white">${law.title}</strong><br><br><p class="text-slate-300 whitespace-pre-wrap leading-relaxed">${law.content}</p>`);
-        return;
-      }
-
-      const safetyResultItem = e.target.closest('.result-item');
-      if (safetyResultItem && safetyResultItem.dataset.provision) {
-        const provision = safetyResultItem.dataset.provision;
-        showModal('법적 근거', provision);
-        return;
-      }
-      
-      // --- 탭 버튼 클릭 로직 (추가) ---
-      const tabBtn = e.target.closest('.tab-btn[role="tab"]');
-      if (tabBtn) {
-        e.preventDefault();
-        const targetPanelId = tabBtn.dataset.target; // e.g., "#panel-specs"
-        const panelContainer = tabBtn.closest('.tab-container');
-        if (!panelContainer) return;
-
-        // 1. 모든 버튼 비활성화
-        panelContainer.querySelectorAll('.tab-btn[role="tab"]').forEach(btn => {
-          btn.classList.remove('active');
-        });
-        
-        // 2. 클릭한 버튼 활성화
-        tabBtn.classList.add('active');
-
-        // 3. 모든 패널 숨기기
-        panelContainer.querySelectorAll('[role="tabpanel"]').forEach(panel => {
-          panel.classList.add('hidden');
-        });
-
-        // 4. 타겟 패널 보여주기
-        const targetPanel = panelContainer.querySelector(targetPanelId);
-        if (targetPanel) {
-          targetPanel.classList.remove('hidden');
-        }
-        return;
-      }
-      // --- ---
-
       const favoriteToggleBtn = e.target.closest('[data-favorite-toggle]');
       if (favoriteToggleBtn) {
         toggleFavoriteShip(favoriteToggleBtn.dataset.shipId);
@@ -10023,6 +9780,16 @@ case 'ship-detail-section':
       }
       
 
+      const goodsLawTab = e.target.closest('[data-goods-law-tab]');
+      if (goodsLawTab) {
+        // 두 화면을 오가도 뒤로가기는 한 번에 나가도록 기록을 늘리지 않는다
+        _historyNavigation = true;
+        switchView(goodsLawTab.dataset.goodsLawTab);
+        _historyNavigation = false;
+        history.replaceState({ section: goodsLawTab.dataset.goodsLawTab, params: null }, '');
+        return;
+      }
+
       const companyTabCard = e.target.closest('[data-company-tab]');
       if (companyTabCard) {
         const sectionId = companyTabCard.dataset.companyTab;
@@ -10048,14 +9815,6 @@ case 'ship-detail-section':
         switchView('ship-detail-section', { shipId: shipCard.dataset.shipId });
         return;
       }
-      if (target.id === 'calculate-safety-btn') {
-        const detailSection = document.getElementById('ship-detail-section');
-        const currentShipId = detailSection.dataset.currentShipId;
-        const currentShip = (shipData || []).find(s => String(s.id) === String(currentShipId));
-        if (currentShip) calculateAndDisplaySafetyEquipment(currentShip);
-        return;
-      }
-
       // --- 비밀번호 변경 모달 버튼 핸들러 ---
       if (e.target.id === 'password-change-btn') { // "비밀번호 변경하기" 버튼
         showPasswordChangePrompt();
@@ -10125,7 +9884,6 @@ case 'ship-detail-section':
     });
 
     document.addEventListener('input', async (e) => {
-      if (e.target.id === 'excel-upload') handleFileUpload(e);
       const term = (e.target.value || '').toLowerCase().trim();
       if (e.target.id === 'captain-duty-view-month-input') {
         const nextYearMonth = normalizeCaptainDutyYearMonth(e.target.value, captainDutyViewYearMonth);
@@ -10154,176 +9912,152 @@ case 'ship-detail-section':
         const container = sections['dangerous-goods-search-section'].querySelector('#dangerous-goods-results-container');
         const filtered = term ? (dangerousGoodsData || []).filter(i =>
           (i['UN No.'] && String(i['UN No.']).padStart(4, '0').toLowerCase().includes(term)) ||
-          (i['품목'] && i['품목'].toLowerCase().includes(term))
+          (i['품목'] && i['품목'].toLowerCase().includes(term)) ||
+          (i['영문'] && i['영문'].toLowerCase().includes(term))
         ) : dangerousGoodsData;
         displayDangerousGoodsResults(filtered, container, term);
       }
     });
 
     // ===============================
-    // 9) 업로드: 엑셀 → Firestore
-    // ===============================
-    function sanitizeValue(v) {
-      if (v === undefined) return null;
-      if (typeof v === 'number' && (!isFinite(v) || isNaN(v))) return null;
-      return v;
-    }
-    function sanitizeObject(obj) {
-      if (Array.isArray(obj)) return obj.map(sanitizeObject);
-      if (obj && typeof obj === 'object') {
-        const o = {}; for (const k of Object.keys(obj)) { o[k] = sanitizeObject(obj[k]); }
-        return o;
-      }
-      return sanitizeValue(obj);
-    }
-    function isRowEmpty(row) {
-      if (!row || typeof row !== 'object') return true;
-      return Object.values(row).every(v => v === null || String(v).trim?.() === '');
-    }
-    function sanitizeRows(rows) {
-      const out = [];
-      for (const r of rows || []) {
-        const s = sanitizeObject(r);
-        if (!isRowEmpty(s)) out.push(s);
-      }
-      return out;
-    }
-    function handleFileUpload(event) {
-      const file = event.target.files[0]; if (!file) return;
-      const reader = new FileReader();
-      const statusDiv = document.getElementById('upload-status');
-      statusDiv.textContent = `'${file.name}' 파일을 읽는 중...`; statusDiv.className = 'mt-4 text-sm text-yellow-400';
-      reader.onload = async (e) => {
-        try {
-          const data = new Uint8Array(e.target.result); const workbook = XLSX.read(data, { type: 'array' });
-          const sheetNames = { '법령': 'lawData', '여객선': 'shipData', '위험물': 'dangerousGoodsData', '지적사항': 'inspectionData', '설비 최소 비치 수량': 'safetyRulesData' };
-          const payload = {};
-          for (const sheetName in sheetNames) {
-            if (workbook.Sheets[sheetName]) {
-              let jsonData;
-              if (sheetName === '지적사항') {
-                const rawData = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: null });
-                jsonData = rawData.map(row => ({
-                  shipId: row['shipId'] ?? row['ShipId'] ?? row['선박ID'] ?? null,
-                  date: row['날짜'] ?? row['date'] ?? null,
-                  inspectionType: row['점검구분'] ?? row['inspectionType'] ?? null,
-                  category: row['지적구분'] ?? row['category'] ?? null,
-                  details: row['지적사항'] ?? row['내용'] ?? row['details'] ?? null,
-                }));
-              } else {
-                jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: null });
-              }
-              if (jsonData) {
-                jsonData = sanitizeRows(jsonData);
-                payload[sheetNames[sheetName]] = jsonData;
-              }
-            }
-          }
-          await saveAllDatasets(payload);
-          statusDiv.textContent = '데이터가 성공적으로 업데이트되었습니다! (실시간 배포 완료)';
-          statusDiv.className = 'mt-4 text-sm text-green-400';
-          setTimeout(() => switchView('main-menu'), 1200);
-        } catch (error) {
-          console.error(error);
-          statusDiv.textContent = `오류: ${error.message}`;
-          statusDiv.className = 'mt-4 text-sm text-red-400';
-        }
-      };
-      reader.readAsArrayBuffer(file);
-    }
-
-    // ===============================
-    // 10) 설비 최소 비치 수량 계산 (기존 로직 유지)
-    // ===============================
-    function checkCondition(ship, navArea, rule) {
-      const shipContext = { ...ship, navigation_area: navArea, totalPersons: (ship.capacity || 0) + (ship.minCrew || 0), L: ship.length };
-      for (let i = 1; i <= 3; i++) {
-        const prop = rule[`condition${i}_prop`];
-        const op = rule[`condition${i}_op`];
-        let val = rule[`condition${i}_val`];
-        if (!prop) continue;
-        const shipVal = shipContext[prop];
-        if (shipVal === undefined || shipVal === null) return false;
-        if (typeof shipVal === 'number' && typeof val !== 'number') val = parseFloat(val);
-        let conditionMet = false;
-        switch (op) {
-          case '>': conditionMet = shipVal > val; break;
-          case '<': conditionMet = shipVal < val; break;
-          case '>=': conditionMet = shipVal >= val; break;
-          case '<=': conditionMet = shipVal <= val; break;
-          case '==': conditionMet = String(shipVal).toLowerCase() == String(val).toLowerCase(); break;
-          case '!=': conditionMet = String(shipVal).toLowerCase() != String(val).toLowerCase(); break;
-          default: return false;
-        }
-        if (!conditionMet) return false;
-      }
-      return true;
-    }
-
-    function calculateAndDisplaySafetyEquipment(ship) {
-      const navArea = document.getElementById('navigation-area').value;
-      const resultsContainer = document.getElementById('safety-results-container');
-      if (!ship || !navArea || !resultsContainer || !safetyRulesData) {
-        resultsContainer.innerHTML = `<p class="text-red-400 text-center">계산에 필요한 데이터가 부족합니다.</p>`;
-        return;
-      }
-      const equipmentResults = {};
-      const shipContext = { ...ship, navigation_area: navArea, totalPersons: (ship.capacity || 0) + (ship.minCrew || 0), L: ship.length };
-      (safetyRulesData || []).forEach(rule => {
-        if (checkCondition(ship, navArea, rule)) {
-          if (!equipmentResults[rule.equipment]) {
-            try {
-              const { totalPersons, capacity, gt, length, minCrew } = shipContext;
-              const quantity = eval(rule.quantity_formula);
-              equipmentResults[rule.equipment] = { quantity, unit: rule.unit, description: rule.description, law_provision: rule.law_provision };
-            } catch (e) { console.error('Error evaluating formula:', rule.quantity_formula, e); }
-          }
-        }
-      });
-      const finalResults = {};
-      (safetyRulesData || []).forEach(rule => {
-        if (checkCondition(ship, navArea, rule)) {
-          try {
-            const { totalPersons, capacity, gt, length, minCrew } = shipContext;
-            const quantity = eval(rule.quantity_formula);
-            const key = rule.equipment.split('(')[0].trim();
-            if (!finalResults[key]) finalResults[key] = { items: [], total: 0, provisions: new Set() };
-            finalResults[key].items.push({ name: rule.equipment, quantity });
-            finalResults[key].total += quantity;
-            if (rule.law_provision) finalResults[key].provisions.add(rule.law_provision);
-          } catch (e) { /* ignore */ }
-        }
-      });
-      let html = '';
-      for (const key in finalResults) {
-        const group = finalResults[key];
-        const firstItem = (safetyRulesData || []).find(r => r.equipment.startsWith(key));
-        // FIX: Join with <br> instead of \n\n because the content is HTML
-        const provisionsText = Array.from(group.provisions).join('<br><br>');
-        const provisionDataAttr = provisionsText ? `data-provision="${provisionsText.replace(/"/g, '&quot;')}"` : '';
-        const clickableClass = provisionsText ? 'cursor-pointer hover:bg-slate-600 transition-colors' : '';
-        let label;
-        if (group.items.length > 1) {
-          const description = group.items.map(item => `${item.name.replace(key, '').trim()} ${item.quantity}`).join(', ').replace(/\(\)/g, '');
-          label = `${key} ${description}`;
-        } else {
-          label = group.items[0].name;
-        }
-        html += `<div class="result-item ${clickableClass}" ${provisionDataAttr} title="${provisionsText ? '클릭하여 법적 근거 보기' : ''}">
-          <span class="result-item-label">${label}</span>
-          <span class="result-item-value">${group.total} ${firstItem?.unit || ''}</span>
-        </div>`;
-      }
-      resultsContainer.innerHTML = html || `<p class="text-slate-400 text-center">적용되는 설비 기준이 없습니다.</p>`;
-      const style = document.createElement('style');
-      style.textContent = `.result-item{display:flex;justify-content:space-between;align-items:center;padding:.75rem 1rem;background-color:#334155;border-radius:.5rem}.result-item-label{color:#cbd5e1;font-size:.9rem; padding-right: 1rem;}.result-item-value{font-weight:bold;color:#f1f5f9;background-color:#475569;padding:.25rem .75rem;border-radius:9999px;font-size:.875rem; flex-shrink: 0;}`;
-      resultsContainer.append(style);
-    }
-
-    // ===============================
     // 11) 앱 시작 및 키패드 로직
     // ===============================
     
+    // ── 선사 직원 사용 허가 (서버: Supabase Edge Function shipinfo-access) ──
+    // 폰마다 임의의 기기 번호를 만들어 두고, 관리자가 그 기기를 허가하면 앱이 열린다
+    const ACCESS_TOKEN_KEY = 'shipinfo-access-token';
+    const ACCESS_ADMIN_KEY = 'accessAdminToken';
+    let accessPollTimer = null;
+    let accessAdminLogin = null;
+
+    async function callAccess(action, body = {}) {
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/shipinfo-access`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...body })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(data.error || '서버에 연결하지 못했습니다.'), { status: res.status });
+      return data;
+    }
+    function getAccessToken() {
+      let token = localStorage.getItem(ACCESS_TOKEN_KEY);
+      if (!/^[0-9a-f]{64}$/.test(token || '')) {
+        token = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join('');
+        localStorage.setItem(ACCESS_TOKEN_KEY, token);
+      }
+      return token;
+    }
+    function getAccessDevice() {
+      const ua = navigator.userAgent;
+      return /iPhone/.test(ua) ? '아이폰' : /iPad/.test(ua) ? '아이패드' : /Android/.test(ua) ? '안드로이드' : '컴퓨터';
+    }
+    function leaveAccessGate() {
+      sessionStorage.removeItem('appUnlocked');
+      sessionStorage.removeItem('companyId');
+      location.reload();
+    }
+
+    async function openCompanyGate() {
+      const profile = Object.values(COMPANY_PROFILES).find(p => p.id === sessionStorage.getItem('companyId'));
+      if (!profile) return leaveAccessGate();
+      clearTimeout(accessPollTimer);
+      const gate = document.getElementById('access-gate');
+      try {
+        const { status, name } = await callAccess('status', { token: getAccessToken(), companyId: profile.id });
+        if (status === 'approved') {
+          gate.classList.add('hidden');
+          unlockAndInitializeApp();
+          return;
+        }
+        gate.classList.remove('hidden');
+        renderAccessGate(profile, status, name);
+      } catch (error) {
+        console.error('[access]', error);
+        gate.classList.remove('hidden');
+        renderAccessGate(profile, 'error');
+      }
+    }
+
+    function renderAccessGate(profile, status, name = '') {
+      const body = document.getElementById('access-gate-body');
+      const back = '<button type="button" data-access-back class="mt-4 text-sm text-slate-400 underline">비밀번호 화면으로</button>';
+      const retry = (label) => `<button type="button" data-access-retry class="mt-5 w-full rounded-lg bg-cyan-600 py-3 font-bold text-white">${label}</button>`;
+      if (status === 'pending') {
+        body.innerHTML = `<i class="fa-solid fa-hourglass-half text-4xl text-amber-300"></i>
+          <h2 class="mt-4 text-xl font-bold">승인 대기 중</h2>
+          <p class="mt-2 text-sm text-slate-300">${escapeHtml(profile.name)} ${escapeHtml(name)}님의 신청이 접수되었습니다.<br>운항관리자가 허가하면 자동으로 열립니다.</p>
+          ${retry('지금 확인')}${back}`;
+        accessPollTimer = setTimeout(openCompanyGate, 15000);
+      } else if (status === 'error') {
+        body.innerHTML = `<h2 class="text-xl font-bold">허가 여부를 확인하지 못했습니다</h2>
+          <p class="mt-2 text-sm text-slate-300">인터넷 연결을 확인하고 다시 눌러주세요.</p>${retry('다시 확인')}${back}`;
+      } else {
+        body.innerHTML = `<h2 class="text-xl font-bold">${status === 'rejected' ? '사용이 허가되지 않았습니다' : '사용 신청'}</h2>
+          <p class="mt-2 text-sm text-slate-300">${status === 'rejected' ? '운항관리자에게 확인한 뒤 다시 신청해 주세요.' : '이름과 직책을 적어 신청하면, 운항관리자가 허가한 뒤 쓸 수 있습니다.'}</p>
+          <form id="access-form" class="mt-5 space-y-3 text-left">
+            <p class="text-sm text-slate-400">소속: <b class="text-white">${escapeHtml(profile.name)}</b></p>
+            <label class="block text-sm text-slate-300">이름<input name="name" required minlength="2" maxlength="20" autocomplete="name" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-3 text-base text-white"></label>
+            <label class="block text-sm text-slate-300">직책<input name="title" required maxlength="20" placeholder="예: 선장" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-3 text-base text-white"></label>
+            <p id="access-form-msg" class="min-h-5 text-center text-sm text-red-400"></p>
+            <button type="submit" class="w-full rounded-lg bg-cyan-600 py-3 font-bold text-white disabled:opacity-50">신청하기</button>
+          </form>${back}`;
+        body.querySelector('#access-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          const button = form.querySelector('button');
+          button.disabled = true;
+          try {
+            await callAccess('request', { token: getAccessToken(), companyId: profile.id, name: form.elements.name.value, title: form.elements.title.value, device: getAccessDevice() });
+            openCompanyGate();
+          } catch (error) {
+            form.querySelector('#access-form-msg').textContent = error.message;
+            button.disabled = false;
+          }
+        });
+      }
+      body.querySelector('[data-access-retry]')?.addEventListener('click', openCompanyGate);
+      body.querySelector('[data-access-back]').addEventListener('click', leaveAccessGate);
+    }
+
+    // 관리자용: 신청 목록과 허가
+    function loginAccessAdmin(password) {
+      accessAdminLogin = callAccess('admin-login', { password })
+        .then(({ adminToken }) => sessionStorage.setItem(ACCESS_ADMIN_KEY, adminToken))
+        .catch(error => console.error('[access admin]', error));
+    }
+    async function renderAccessMembers(decision) {
+      const listEl = document.getElementById('access-member-list');
+      if (!listEl || currentCompanyProfile) return;
+      try {
+        await accessAdminLogin;
+        const adminToken = sessionStorage.getItem(ACCESS_ADMIN_KEY);
+        if (!adminToken) throw Object.assign(new Error(), { status: 401 });
+        const { members } = await callAccess(decision ? 'decide' : 'list', { adminToken, ...decision });
+        const date = v => new Date(v).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        const btn = (m, status, label, cls) => `<button type="button" data-access-id="${m.id}" data-access-status="${status}" data-access-name="${escapeHtml(m.name)}" class="shrink-0 rounded-lg border px-3 py-2 text-xs font-bold ${cls}">${label}</button>`;
+        const allow = m => btn(m, 'approved', '허가', 'border-cyan-500 bg-cyan-600 text-white');
+        const group = (title, status, buttons) => {
+          const rows = members.filter(m => m.status === status);
+          if (!rows.length && status !== 'pending') return '';
+          return `<p class="mb-2 mt-4 text-sm font-bold text-slate-300">${title} ${rows.length}명</p>
+            <div class="space-y-2">${rows.map(m => `<div class="flex items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-900/50 px-3 py-3">
+              <div class="min-w-0"><p class="text-sm font-bold text-white">${escapeHtml(m.name)} <span class="font-normal text-slate-300">${escapeHtml(m.title)}</span></p>
+              <p class="text-xs text-slate-400">${escapeHtml(m.company_name)} · ${escapeHtml(m.device || '')} · 신청 ${date(m.requested_at)}</p></div>
+              <div class="flex shrink-0 gap-1.5">${buttons(m)}</div></div>`).join('') || '<p class="text-center text-sm text-slate-500">대기 중인 신청이 없습니다.</p>'}</div>`;
+        };
+        listEl.innerHTML = group('허가 대기', 'pending', m => allow(m) + btn(m, 'rejected', '거절', 'border-rose-400/40 text-rose-200'))
+          + group('허가됨', 'approved', m => btn(m, 'rejected', '허가 취소', 'border-rose-400/40 text-rose-200'))
+          + group('거절·취소', 'rejected', allow);
+        listEl.querySelectorAll('[data-access-id]').forEach(button => button.addEventListener('click', () => {
+          const { accessId: id, accessStatus: status, accessName: name } = button.dataset;
+          if (status === 'rejected' && !confirm(`${name}님이 앱을 쓰지 못하게 할까요?`)) return;
+          listEl.querySelectorAll('button').forEach(b => { b.disabled = true; });
+          renderAccessMembers({ id, status });
+        }));
+      } catch (error) {
+        listEl.innerHTML = `<p class="text-center text-sm text-red-400">${error.status === 401 ? '로그아웃한 뒤 관리자 비밀번호로 다시 들어와 주세요.' : '불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.'}</p>`;
+      }
+    }
+
     // 앱 잠금 해제 및 메인 앱 초기화 함수
     async function unlockAndInitializeApp() {
       // 선사 모드: sessionStorage에서 복원
@@ -10361,8 +10095,10 @@ case 'ship-detail-section':
       }
 
       // 3. 데이터 로드
-      await loadInitialDatasets();
-      subscribeRealtime();
+      // 서로 기다리지 않게 한꺼번에 불러온다
+      loadSupabaseVesselSpecs();
+      if (currentCompanyProfile) loadCaptainDutyConfig();
+      loadDangerousGoods();
     }
 
     function renderCompanyTabBar() {
@@ -10370,7 +10106,7 @@ case 'ship-detail-section':
       if (!profile) return;
       // 이미 있으면 중복 삽입 방지
       if (document.getElementById('company-tab-bar')) return;
-      const tabIcons = ['fa-cloud-sun', 'fa-water', 'fa-calendar-check', 'fa-users'];
+      const tabIcons = ['fa-cloud-sun', 'fa-water', 'fa-calendar-check', 'fa-users', 'fa-triangle-exclamation'];
       const bar = document.createElement('div');
       bar.id = 'company-tab-bar';
       bar.className = 'flex border-b border-slate-700 mb-4 -mx-4 px-2 overflow-x-auto';
@@ -10608,7 +10344,7 @@ case 'ship-detail-section':
         keypadMessage.className = 'text-green-400 text-sm h-5 mb-4';
         sessionStorage.setItem('companyId', companyProfile.id);
         sessionStorage.setItem('appUnlocked', 'company');
-        setTimeout(unlockAndInitializeApp, 500);
+        setTimeout(openCompanyGate, 500);
         return;
       }
 
@@ -10621,6 +10357,7 @@ case 'ship-detail-section':
         keypadMessage.textContent = '인증 성공. 앱을 시작합니다...';
         keypadMessage.className = 'text-green-400 text-sm h-5 mb-4';
         sessionStorage.setItem('appUnlocked', '1');
+        loginAccessAdmin(password);
         setTimeout(unlockAndInitializeApp, 500); // 0.5초 후 앱 시작
       } else {
         keypadMessage.textContent = '비밀번호가 일치하지 않습니다.';
@@ -10642,7 +10379,7 @@ case 'ship-detail-section':
     // 키보드 입력으로도 키패드 조작
     document.addEventListener('keydown', async (e) => { // 6. async 추가
       // 앱이 잠겨있을 때만 키보드 입력 받기
-      if (appContainer.classList.contains('hidden')) {
+      if (appContainer.classList.contains('hidden') && document.getElementById('access-gate').classList.contains('hidden')) {
         e.preventDefault();
         if (e.key >= '0' && e.key <= '9') {
           await handleKeypadInput(e.key); // 7. await 추가
@@ -10655,8 +10392,6 @@ case 'ship-detail-section':
     });
 
     // (중요) 앱 자동 시작 로직 제거.
-    // await loadInitialDatasets();
-    // subscribeRealtime();
     // switchView('main-menu');
     // --> 이 로직들은 unlockAndInitializeApp() 함수 내부로 이동됨.
     // 로그아웃: 로그인 상태를 지우고 비밀번호 입력 화면으로 돌아감
@@ -10664,12 +10399,15 @@ case 'ship-detail-section':
       if (!confirm('로그아웃할까요? 비밀번호를 다시 입력해야 합니다.')) return;
       sessionStorage.removeItem('appUnlocked');
       sessionStorage.removeItem('companyId');
+      sessionStorage.removeItem(ACCESS_ADMIN_KEY);
       location.replace(location.pathname + location.search.replace(/([?&])preview=1&?/, '$1').replace(/[?&]$/, ''));
     });
     // 미리보기(비밀번호 생략)는 개발 컴퓨터(localhost)에서만 허용
     const isPreviewMode = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(window.location.search).get('preview') === '1';
     const unlockedState = sessionStorage.getItem('appUnlocked');
-    if (isPreviewMode || unlockedState === '1' || unlockedState === 'company') {
+    if (unlockedState === 'company') {
+      openCompanyGate();
+    } else if (isPreviewMode || unlockedState === '1') {
       unlockAndInitializeApp();
     }
 
