@@ -593,6 +593,7 @@
     .duty-day-table tbody tr:last-child td { border-bottom: none; }
     .duty-day-label { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 13px; font-weight: 700; }
     .duty-day-name { font-size: 16px; font-weight: 800; }
+    .duty-ship-table td { padding: 6px 2px; font-size: 13px; line-height: 1.3; }
     .duty-schedule-calendar .duty-cal-shift { gap: 1px; }
     .duty-schedule-calendar .duty-shift-label { padding: 0 1px; }
     .duty-schedule-calendar .duty-worker { letter-spacing: -0.5px; }
@@ -2101,7 +2102,7 @@ function fetchFerryOperationApiRows() {
   return promise;
 }
 
-async function requestFerryOperationApiRows() {
+async function requestFerryOperationApiRows(date = getFerryOperationApiDateString()) {
   const allRows = [];
   let pageNo = 1;
   let totalCount = Infinity;
@@ -2112,7 +2113,7 @@ async function requestFerryOperationApiRows() {
       pageNo: String(pageNo),
       numOfRows: String(FERRY_OPERATION_API_PAGE_SIZE),
       dataType: 'JSON',
-      rlvtYmd: getFerryOperationApiDateString()
+      rlvtYmd: date
     });
 
     const response = await fetch(`${FERRY_OPERATION_API_URL}?${params.toString()}`);
@@ -10354,6 +10355,74 @@ case 'ship-detail-section':
       </table>`;
     }
 
+    // 그날 근무 조합으로 지정표의 칸(2인·3인·3인 쉬미)을 골라 [시각순 {time, port, ship, cls, duty, names}]를 만든다.
+    // 근무표에 '연장' 칸이 없어 3~11월은 아직 만들지 않는다 (null)
+    function getDutyShipChecks(year, month, dayData) {
+      const board = FIELD_DUTY_BOARDS.find(b => b.key === 'winter-december-february');
+      if (year < 2027 || !(month === 12 || month <= 2)) return null;
+      const active = key => { const x = dayData?.[key]; return x && x.worker && !x.leave && !x.gong ? x.worker : ''; };
+      if (!['a', 'b', 'e', 'c', 'd'].some(active)) return null;
+      const label = active('e') ? '3인 근무(쉬미)' : active('b') ? '3인 근무' : '2인 근무';
+      const who = {
+        '조출A': { cls: 'a', names: [active('a')] },
+        '조출B': active('e') ? { cls: 'e', names: [active('e')] } : { cls: 'b', names: [active('b')] },
+        '정상': { cls: 'c', names: [active('c'), active('d')] }
+      };
+      // 선사로 들어오면 그 선사 배만 보여 준다 (관리자는 전체)
+      const bare = name => name.replace(/호$/, '');
+      const myShips = currentCompanyProfile?.captainRows.map(row => bare(row.shipName));
+      return board.modes.find(m => m.label === label).duties
+        .flatMap(duty => duty.ships.map(([port, time, ship]) => ({ port, time, ship, duty: duty.name, cls: who[duty.name].cls, names: who[duty.name].names.filter(Boolean) })))
+        .filter(check => !myShips || myShips.includes(bare(check.ship)))
+        .sort((x, y) => x.time.localeCompare(y.time));
+    }
+
+    function buildDutyShipChecksHtml(year, month, day, dayData) {
+      const checks = getDutyShipChecks(year, month, dayData);
+      if (!checks?.length) return '';
+      return `<div data-duty-ships="${year}-${month}-${day}" class="mt-4">
+        <p class="mb-1 text-sm font-bold text-cyan-300">${currentCompanyProfile ? '우리 선박 점검 담당' : '선박 점검 담당'}</p>
+        <table class="duty-day-table duty-ship-table">
+          <thead><tr><th>출항</th><th>항구</th><th>선박</th><th>담당</th></tr></thead>
+          <tbody>${checks.map(c => `<tr data-ship="${c.ship}" data-port="${c.port}" data-time="${c.time}">
+            <td class="tabular-nums font-bold">${c.time}</td><td>${c.port}</td>
+            <td>${c.ship}<span data-ship-status></span></td>
+            <td><span class="duty-day-label duty-shift-${c.cls}">${escapeHtml(c.names.join('·') || `${c.duty} 미정`)}</span></td>
+          </tr>`).join('')}</tbody>
+        </table>
+        <p data-ship-note class="mt-2 text-xs text-slate-400">운항 여부 확인 중...</p>
+      </div>`;
+    }
+
+    // 지정표 담당 목록에 그날 실제 운항 자료의 통제·비운항을 붙인다. 자료가 없으면 지정표 그대로 둔다
+    async function fillDutyShipStatus(root) {
+      const box = root?.querySelector('[data-duty-ships]');
+      if (!box) return;
+      const [year, month, day] = box.dataset.dutyShips.split('-').map(Number);
+      const note = box.querySelector('[data-ship-note]');
+      let rows = null;
+      try {
+        rows = await requestFerryOperationApiRows(`${year}${String(month).padStart(2, '0')}${String(day).padStart(2, '0')}`);
+      } catch (error) {
+        console.warn('[duty ships]', error);
+      }
+      const legsByShip = {};
+      box.querySelectorAll('tr[data-ship]').forEach(tr => {
+        const { ship, port, time } = tr.dataset;
+        const legs = legsByShip[ship] ||= rows ? groupFerryOperationApiLegs(ship, rows).flat() : [];
+        const leg = legs.find(l => l.departureName === port && formatFerryOperationApiTime(l.sailTime) === time);
+        const closed = isCaptainDutyClosedDay({ shipName: ship }, `${year}-${month}`, day);
+        const status = leg ? getFerryOperationTodayLegStatus(leg) : '';
+        const text = closed ? '휴항' : status === 'control' ? '통제' : status === 'stop' ? '비운항' : rows?.length && !leg ? '시간 확인' : '';
+        if (!text) return;
+        tr.querySelector('[data-ship-status]').innerHTML = `<br><b class="text-xs ${text === '시간 확인' ? 'text-amber-300' : 'text-rose-300'}">${text}</b>`;
+        if (text !== '시간 확인') tr.classList.add('opacity-50');
+      });
+      note.textContent = !rows ? '운항 여부를 불러오지 못해 지정표대로 표시했습니다.'
+        : rows.length ? '담당은 현장업무 지정표, 통제·비운항은 여객선 운항정보 기준입니다.'
+        : '아직 운항정보가 없는 날이라 지정표대로 표시했습니다.';
+    }
+
     async function fetchDutyPayload(year, month) {
       const res = await fetch(
         `${SUPABASE_URL}/rest/v1/vessel_inspection_sync?key=eq.vis_sch_${year}_${month}&select=payload`,
@@ -10428,14 +10497,14 @@ case 'ship-detail-section':
         el.innerHTML = `
           <div class="duty-today-card">
             <div class="duty-today-title">오늘 근무 <span>${todayMonth}월 ${today.getDate()}일 (${DAY_NAMES[today.getDay()]})</span></div>
-            ${todaySource ? buildDutyDayTableHtml(todayYear, todayMonth, todaySource[String(today.getDate())]) : '<p class="py-4 text-center text-sm text-red-400">오늘 근무를 불러오지 못했습니다.</p>'}
+            ${todaySource ? buildDutyDayTableHtml(todayYear, todayMonth, todaySource[String(today.getDate())]) + buildDutyShipChecksHtml(todayYear, todayMonth, today.getDate(), todaySource[String(today.getDate())]) : '<p class="py-4 text-center text-sm text-red-400">오늘 근무를 불러오지 못했습니다.</p>'}
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
             <button id="duty-prev-btn" style="background:#334155;border:1px solid #475569;color:#cbd5e1;border-radius:8px;padding:4px 12px;cursor:pointer">◀</button>
             <div style="text-align:center">
               <div style="font-weight:700;font-size:15px;color:#67e8f9;word-break:keep-all">${year}년 ${month}월 운항관리자 근무표 (진도)</div>
               <div style="font-size:11px;color:#94a3b8;margin-top:2px">${DUTY_SLOTS.filter(s => s.key !== 'd').map(s => `<span style="display:inline-block;margin:1px 4px"><span class="duty-shift-label duty-shift-${s.cls}">${s.short}</span> ${s.name}</span>`).join('')}</div>
-              <div style="font-size:11px;color:#64748b;margin-top:2px">날짜를 누르면 근무시간이 나옵니다</div>
+              <div style="font-size:11px;color:#64748b;margin-top:2px">날짜를 누르면 근무시간과 담당 선박이 나옵니다</div>
             </div>
             <button id="duty-next-btn" style="background:#334155;border:1px solid #475569;color:#cbd5e1;border-radius:8px;padding:4px 12px;cursor:pointer">▶</button>
           </div>
@@ -10453,9 +10522,11 @@ case 'ship-detail-section':
             }).join('')}
           </div>` : ''}`;
 
+        fillDutyShipStatus(el.querySelector('.duty-today-card'));
         el.querySelectorAll('[data-duty-schedule-day]').forEach(btn => btn.addEventListener('click', () => {
           const d = Number(btn.dataset.dutyScheduleDay);
-          showModal(`${month}월 ${d}일 (${DAY_NAMES[(firstDow + d - 1) % 7]}) 근무`, buildDutyDayTableHtml(year, month, payload[String(d)]));
+          showModal(`${month}월 ${d}일 (${DAY_NAMES[(firstDow + d - 1) % 7]}) 근무`, buildDutyDayTableHtml(year, month, payload[String(d)]) + buildDutyShipChecksHtml(year, month, d, payload[String(d)]));
+          fillDutyShipStatus(modalBody);
         }));
         document.getElementById('duty-prev-btn')?.addEventListener('click', () => {
           if (dutyScheduleMonth === 1) { dutyScheduleYear--; dutyScheduleMonth = 12; }
