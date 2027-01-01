@@ -9748,9 +9748,9 @@ case 'ship-detail-section':
       clearTimeout(accessPollTimer);
       const gate = document.getElementById('access-gate');
       try {
-        const { status, name, title } = await callAccess('status', { token: getAccessToken(), companyId: profile.id });
+        const { status, name, title, open } = await callAccess('status', { token: getAccessToken(), companyId: profile.id });
         if (status === 'approved') {
-          accessMember = { name, title };
+          accessMember = { name, title, open };
           gate.classList.add('hidden');
           unlockAndInitializeApp();
           return;
@@ -10019,7 +10019,7 @@ case 'ship-detail-section':
         const dataManageBtn = document.getElementById('data-manage-btn');
         if (dataManageBtn) dataManageBtn.classList.add('hidden');
         const companyPwBtn = document.getElementById('company-pw-btn');
-        if (companyPwBtn) { companyPwBtn.classList.remove('hidden'); companyPwBtn.classList.add('inline-flex'); }
+        if (companyPwBtn && !accessMember?.open) { companyPwBtn.classList.remove('hidden'); companyPwBtn.classList.add('inline-flex'); }
         renderCompanyMenu();
         switchView('main-menu');
       } else {
