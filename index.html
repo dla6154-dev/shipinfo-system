@@ -284,30 +284,9 @@
       background: #ffffff;
       overflow: hidden;
     }
-    .ferry-op-forecast-status-btn {
-      border-radius: 0 !important;
-      min-height: 44px !important;
-      width: 100% !important;
-      height: 100% !important;
-    }
     /* 카드 헤더 */
     .ferry-op-capture-card > div:first-child {
       border-bottom-color: #e2e8f0 !important;
-    }
-    /* 테이블 헤더 */
-    .ferry-op-forecast-table thead {
-      background: #f1f5f9 !important;
-    }
-    .ferry-op-forecast-table thead th {
-      color: #475569 !important;
-    }
-    /* 테이블 행 구분선 */
-    .ferry-op-forecast-table tbody tr {
-      border-bottom-color: #e2e8f0 !important;
-    }
-    /* 선명 텍스트 */
-    .ferry-op-forecast-vessel-cell {
-      color: #1e293b !important;
     }
     /* 카드 푸터 */
     .ferry-op-capture-card > div:last-child {
@@ -341,28 +320,6 @@
     .ferry-op-capture-card .text-slate-400,
     .ferry-op-capture-card .text-slate-300 {
       color: #64748b !important;
-    }
-    .ferry-op-forecast-table {
-      width: 100%;
-      table-layout: fixed;
-    }
-    .ferry-op-forecast-table col:nth-child(1) {
-      width: 30%;
-    }
-    .ferry-op-forecast-table col:nth-child(2),
-    .ferry-op-forecast-table col:nth-child(3) {
-      width: 20%;
-    }
-    .ferry-op-forecast-table col:nth-child(4) {
-      width: 30%;
-    }
-    .ferry-op-forecast-vessel-cell {
-      font-size: 1.02rem;
-      line-height: 1.15;
-      word-break: keep-all;
-    }
-    .ferry-op-forecast-note-input {
-      font-size: 0.8rem;
     }
     .ferry-op-weather-voyage-list {
       display: grid;
@@ -444,12 +401,6 @@
         padding: 0.55rem 0.62rem;
         font-size: 0.78rem;
       }
-      .ferry-op-forecast-vessel-cell {
-        font-size: 0.9rem;
-      }
-      .ferry-op-forecast-note-input {
-        font-size: 0.74rem;
-      }
       .ferry-op-weather-voyage-card {
         grid-template-columns: auto minmax(4.7rem, 5.1rem) minmax(0, 1fr) minmax(3.2rem, 3.5rem) minmax(2.8rem, 3rem);
         padding: 0.5rem;
@@ -465,9 +416,6 @@
         min-height: 1.95rem;
         padding: 0.22rem 0.26rem;
         font-size: 0.6rem;
-      }
-      .ferry-op-forecast-table th {
-        letter-spacing: 0.08em;
       }
     }
     @keyframes shake {
@@ -1855,19 +1803,9 @@ const visibilityNoticeSelectedItems = { get size() { return visibilityNoticeSele
 const FERRY_OPERATION_TAB_KEYS = ['visibility', 'weather', 'today', 'forecast'];
 const FERRY_OPERATION_TODAY_REVIEW_KEY = 'ferryOperation.todayReview.v1';
 const FERRY_OPERATION_ACTIVE_TAB_KEY = 'ferryOperation.activeTab.v1';
-const FERRY_OPERATION_FORECAST_DATE_KEY = 'ferryOperation.forecastDate.v1';
-const FERRY_OPERATION_FORECAST_STATE_KEY = 'ferryOperation.forecastState.v1';
 const FERRY_OPERATION_WEATHER_STATE_KEY = 'ferryOperation.weatherState.v1';
 const FERRY_OPERATION_WEATHER_SCHEDULE_VERSION = '2026-11-08-v3';
 const FERRY_OPERATION_WEATHER_SELECTED_VESSEL_KEY = 'ferryOperation.weatherSelectedVessel.v1';
-const FERRY_OPERATION_FORECAST_STATUS_ORDER = ['blank', 'normal', 'review', 'control', 'partial'];
-const FERRY_OPERATION_FORECAST_STATUS_LABELS = {
-  blank: '미입력',
-  normal: '정상',
-  review: '검토',
-  control: '통제',
-  partial: '일부운항'
-};
 const FERRY_OPERATION_WEATHER_STATUS_ORDER = ['blank', 'go', 'control', 'stop'];
 const FERRY_OPERATION_WEATHER_STATUS_LABELS = {
   blank: '미입력',
@@ -2003,12 +1941,6 @@ function ferryOperationToLocalDateString(date) {
 
 function getFerryOperationTodayString() {
   return ferryOperationToLocalDateString(new Date());
-}
-
-function getFerryOperationTomorrowString() {
-  const nextDate = new Date();
-  nextDate.setDate(nextDate.getDate() + 1);
-  return ferryOperationToLocalDateString(nextDate);
 }
 
 function getAutomaticFerryOperationSeason(date = new Date()) {
@@ -2613,65 +2545,8 @@ function setFerryOperationActiveTab(nextTab) {
   }
 }
 
-function readFerryOperationForecastDate() {
-  try {
-    const stored = String(localStorage.getItem(FERRY_OPERATION_FORECAST_DATE_KEY) || '').trim();
-    return /^\d{4}-\d{2}-\d{2}$/.test(stored) ? stored : getFerryOperationTomorrowString();
-  } catch (error) {
-    return getFerryOperationTomorrowString();
-  }
-}
-
-function writeFerryOperationForecastDate(nextDate) {
-  try {
-    localStorage.setItem(FERRY_OPERATION_FORECAST_DATE_KEY, /^\d{4}-\d{2}-\d{2}$/.test(String(nextDate || '').trim()) ? String(nextDate).trim() : getFerryOperationTomorrowString());
-  } catch (error) {
-    // Ignore storage failures in limited environments.
-  }
-}
-
-function normalizeFerryOperationForecastStatus(status) {
-  return FERRY_OPERATION_FORECAST_STATUS_ORDER.includes(status) ? status : 'blank';
-}
-
 function normalizeFerryOperationWeatherStatus(status) {
   return FERRY_OPERATION_WEATHER_STATUS_ORDER.includes(status) ? status : 'blank';
-}
-
-function buildDefaultFerryOperationForecastState() {
-  return FERRY_OPERATION_VESSELS.reduce((accumulator, vesselKey) => {
-    accumulator[vesselKey] = { am: 'blank', pm: 'blank', note: '' };
-    return accumulator;
-  }, {});
-}
-
-function normalizeFerryOperationForecastState(value) {
-  const defaults = buildDefaultFerryOperationForecastState();
-  const nextState = {};
-  FERRY_OPERATION_VESSELS.forEach((vesselKey) => {
-    const current = value && typeof value === 'object' ? value[vesselKey] : null;
-    nextState[vesselKey] = {
-      am: normalizeFerryOperationForecastStatus(current?.am),
-      pm: normalizeFerryOperationForecastStatus(current?.pm),
-      note: String(current?.note || '')
-    };
-  });
-  return nextState;
-}
-
-function readFerryOperationForecastState() {
-  return normalizeFerryOperationForecastState(readLocalStorageJson(FERRY_OPERATION_FORECAST_STATE_KEY, {}));
-}
-
-function writeFerryOperationForecastState(nextState) {
-  writeLocalStorageJson(FERRY_OPERATION_FORECAST_STATE_KEY, normalizeFerryOperationForecastState(nextState));
-}
-
-function mutateFerryOperationForecastState(mutator) {
-  const nextState = readFerryOperationForecastState();
-  mutator(nextState);
-  writeFerryOperationForecastState(nextState);
-  return nextState;
 }
 
 function getFerryOperationVoyageBlueprint(vesselKey, season = '') {
@@ -2986,97 +2861,21 @@ function buildFerryOperationSectionTabButton(tabKey, label, iconClass) {
     </button>`;
 }
 
-function buildFerryOperationForecastRowsHtml() {
-  const forecastState = readFerryOperationForecastState();
-  const forecastDate = readFerryOperationForecastDate();
-  return FERRY_OPERATION_VESSELS.filter((vesselKey) => isVesselActive(vesselKey, forecastDate)).map((vesselKey) => {
-    const row = forecastState[vesselKey];
-    return `
-      <tr class="border-b border-slate-200/60 last:border-b-0">
-        <td class="ferry-op-forecast-vessel-cell px-3 py-0 text-left font-bold" style="vertical-align:middle;">${escapeHtml(vesselKey)}</td>
-        <td style="padding:0;vertical-align:stretch;">
-          <button type="button" class="ferry-op-status-btn ferry-op-forecast-status-btn" data-state="${escapeHtml(row.am)}" data-ferry-op-forecast-status="true" data-ferry-op-forecast-vessel="${escapeHtml(vesselKey)}" data-ferry-op-forecast-period="am">
-            ${escapeHtml(FERRY_OPERATION_FORECAST_STATUS_LABELS[row.am])}
-          </button>
-        </td>
-        <td style="padding:0;vertical-align:stretch;">
-          <button type="button" class="ferry-op-status-btn ferry-op-forecast-status-btn" data-state="${escapeHtml(row.pm)}" data-ferry-op-forecast-status="true" data-ferry-op-forecast-vessel="${escapeHtml(vesselKey)}" data-ferry-op-forecast-period="pm">
-            ${escapeHtml(FERRY_OPERATION_FORECAST_STATUS_LABELS[row.pm])}
-          </button>
-        </td>
-        <td class="px-2 py-2.5">
-          <input type="text" class="ferry-op-note-input ferry-op-forecast-note-input text-sm" data-ferry-op-forecast-note="${escapeHtml(vesselKey)}" value="${escapeHtml(row.note)}" placeholder="비고" />
-        </td>
-      </tr>`;
-  }).join('');
+// 내일의 운항예보: forecast/ 폴더의 그림 만들기(ferry-forecast-image와 같은 기능, 진도권역 고정)를 그대로 띄운다
+function buildFerryOperationForecastPanel() {
+  return '<iframe src="./forecast/index.html" title="내일의 운항예보" data-ferry-op-forecast-frame class="block w-full rounded-2xl bg-white" style="border:0;height:260px;"></iframe>';
 }
 
-function buildFerryOperationForecastPanel() {
-  const forecastDate = readFerryOperationForecastDate();
-  return `
-    <div class="space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 class="text-2xl font-bold text-cyan-300">내일의 운항예보</h3>
-          <p class="mt-0.5 text-sm text-slate-400">선박별 오전/오후 운항 상태를 정리하고 이미지로 저장할 수 있습니다.</p>
-        </div>
-        <label class="flex items-center gap-2 rounded-2xl border border-slate-700 bg-slate-800/80 px-3 py-2.5 text-xs text-slate-200">
-          <span class="font-semibold text-slate-300">기준일</span>
-          <input type="date" id="ferry-op-forecast-date-input" class="bg-transparent outline-none" value="${escapeHtml(forecastDate)}" />
-        </label>
-      </div>
-
-      <div id="ferry-op-forecast-capture" class="ferry-op-capture-card">
-        <div class="flex items-center justify-between gap-3 border-b border-slate-700 bg-cyan-500/10 px-4 py-3">
-          <div style="line-height:1.35">
-            <div class="text-base font-black text-white">여객선<br>운항관리</div>
-          </div>
-          <div class="text-right" style="line-height:1.45">
-            <div class="text-xs font-semibold text-slate-300">진도운항관리센터</div>
-            <div class="text-sm font-black text-white">내일의 운항예보</div>
-            <div id="ferry-op-forecast-date-display" class="mt-1 text-xs font-bold text-slate-700">${escapeHtml(formatFerryOperationDisplayDate(forecastDate))}</div>
-          </div>
-        </div>
-        <div>
-          <table class="ferry-op-forecast-table">
-            <colgroup>
-              <col />
-              <col />
-              <col />
-              <col />
-            </colgroup>
-            <thead class="bg-slate-900/70 text-xs uppercase tracking-[0.2em] text-slate-300">
-              <tr>
-                <th class="px-2 py-2.5 text-left">선명</th>
-                <th class="px-2 py-2.5">오전</th>
-                <th class="px-2 py-2.5">오후</th>
-                <th class="px-2 py-2.5 text-left">비고</th>
-              </tr>
-            </thead>
-            <tbody>${buildFerryOperationForecastRowsHtml()}</tbody>
-          </table>
-        </div>
-        <div class="flex items-center justify-between gap-3 border-t border-slate-700 px-4 py-3 text-[11px] text-slate-400">
-          <span id="ferry-op-forecast-footer-time">생성: -</span>
-          <span>진도운항관리센터</span>
-        </div>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
-        <span class="rounded-full bg-slate-700 px-3 py-1 text-slate-200">미입력</span>
-        <span class="rounded-full bg-green-600 px-3 py-1 text-white">정상</span>
-        <span class="rounded-full bg-amber-500 px-3 py-1 text-slate-950">검토</span>
-        <span class="rounded-full bg-red-600 px-3 py-1 text-white">통제</span>
-        <span class="rounded-full bg-violet-600 px-3 py-1 text-white">일부운항</span>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2">
-        <button type="button" id="ferry-op-forecast-reset-btn" class="rounded-full border border-slate-600 bg-slate-800/80 px-4 py-2 text-sm font-semibold text-slate-200 hover:border-slate-500">초기화</button>
-        <button type="button" id="ferry-op-forecast-save-btn" class="rounded-full border border-cyan-400/40 bg-cyan-500/10 px-4 py-2 text-sm font-semibold text-cyan-100 hover:bg-cyan-500/20">사진으로 저장</button>
-      </div>
-      <p class="text-sm text-slate-400">칸을 누르면 미입력 → 정상 → 검토 → 통제 → 일부운항 순으로 바뀝니다.</p>
-      <p id="ferry-op-forecast-feedback" class="text-sm"></p>
-    </div>`;
+// 안쪽 내용 길이에 맞춰 높이를 늘려 이중 스크롤을 막는다
+function fitFerryOperationForecastFrame(section) {
+  const frame = section.querySelector('[data-ferry-op-forecast-frame]');
+  frame?.addEventListener('load', () => {
+    const body = frame.contentDocument?.body;
+    if (!body) return;
+    new ResizeObserver(() => {
+      if (body.offsetHeight) frame.style.height = `${body.offsetHeight}px`;
+    }).observe(body);
+  });
 }
 
 function buildFerryOperationWeatherVesselSelectorHtml() {
@@ -3974,12 +3773,6 @@ function buildFerryOperationManagerSection() {
     </div>`;
 }
 
-function refreshFerryOperationForecastPanel(section) {
-  const panel = section.querySelector('[data-ferry-op-tab-panel="forecast"]');
-  if (!panel) return;
-  panel.innerHTML = buildFerryOperationForecastPanel();
-}
-
 function refreshFerryOperationWeatherPanel(section) {
   const panel = section.querySelector('[data-ferry-op-tab-panel="weather"]');
   if (!panel) return;
@@ -4178,40 +3971,6 @@ function bindFerryOperationManagerSection(section) {
       return;
     }
 
-    const forecastStatusButton = event.target.closest('[data-ferry-op-forecast-status]');
-    if (forecastStatusButton) {
-      const vesselKey = String(forecastStatusButton.dataset.ferryOpForecastVessel || '');
-      const period = String(forecastStatusButton.dataset.ferryOpForecastPeriod || '');
-      const nextState = mutateFerryOperationForecastState((state) => {
-        const current = state[vesselKey] || { am: 'blank', pm: 'blank', note: '' };
-        const currentStatus = normalizeFerryOperationForecastStatus(current[period]);
-        const nextIndex = (FERRY_OPERATION_FORECAST_STATUS_ORDER.indexOf(currentStatus) + 1) % FERRY_OPERATION_FORECAST_STATUS_ORDER.length;
-        current[period] = FERRY_OPERATION_FORECAST_STATUS_ORDER[nextIndex];
-        state[vesselKey] = current;
-      });
-      const nextStatus = nextState[vesselKey]?.[period] || 'blank';
-      forecastStatusButton.dataset.state = nextStatus;
-      forecastStatusButton.textContent = FERRY_OPERATION_FORECAST_STATUS_LABELS[nextStatus];
-      return;
-    }
-
-    if (event.target.closest('#ferry-op-forecast-reset-btn')) {
-      writeFerryOperationForecastState(buildDefaultFerryOperationForecastState());
-      refreshFerryOperationForecastPanel(section);
-      setFerryOperationFeedback('forecast', '내일의 운항예보를 초기화했습니다.', 'success');
-      return;
-    }
-
-    if (event.target.closest('#ferry-op-forecast-save-btn')) {
-      await saveFerryOperationCapture({
-        captureId: 'ferry-op-forecast-capture',
-        footerId: 'ferry-op-forecast-footer-time',
-        fileName: `내일의운항예보_${readFerryOperationForecastDate()}.png`,
-        feedbackKey: 'forecast'
-      });
-      return;
-    }
-
     const toggleVesselButton = event.target.closest('[data-ferry-op-toggle-vessel]');
     if (toggleVesselButton) {
       const card = toggleVesselButton.closest('[data-ferry-op-vessel-card]');
@@ -4317,26 +4076,6 @@ function bindFerryOperationManagerSection(section) {
   });
 
   section.addEventListener('input', (event) => {
-    const forecastDateInput = event.target.closest('#ferry-op-forecast-date-input');
-    if (forecastDateInput) {
-      writeFerryOperationForecastDate(forecastDateInput.value);
-      const dateDisplay = section.querySelector('#ferry-op-forecast-date-display');
-      if (dateDisplay) dateDisplay.textContent = formatFerryOperationDisplayDate(forecastDateInput.value);
-      const forecastRows = section.querySelector('#ferry-op-forecast-capture tbody');
-      if (forecastRows) forecastRows.innerHTML = buildFerryOperationForecastRowsHtml();
-      return;
-    }
-
-    const forecastNoteInput = event.target.closest('[data-ferry-op-forecast-note]');
-    if (forecastNoteInput) {
-      const vesselKey = String(forecastNoteInput.dataset.ferryOpForecastNote || '');
-      mutateFerryOperationForecastState((state) => {
-        if (!state[vesselKey]) state[vesselKey] = { am: 'blank', pm: 'blank', note: '' };
-        state[vesselKey].note = forecastNoteInput.value;
-      });
-      return;
-    }
-
     const vesselNameInput = event.target.closest('[data-ferry-op-vessel-name-input]');
     if (vesselNameInput) {
       const vesselKey = String(vesselNameInput.dataset.ferryOpVesselNameInput || '');
@@ -4493,166 +4232,6 @@ async function saveFerryOperationWeatherAllCapture(activeVessels, weatherState) 
   } finally {
     document.body.removeChild(wrapper);
   }
-}
-
-async function saveFerryOperationCapture({ captureId, footerId, fileName, feedbackKey }) {
-  let cleanupCaptureClone = () => {};
-  try {
-    if (typeof window.html2canvas !== 'function') {
-      throw new Error('이미지 저장 라이브러리를 불러오지 못했습니다.');
-    }
-    const footer = document.getElementById(footerId);
-    if (footer) footer.textContent = `생성: ${getFerryOperationNowText()}`;
-    document.activeElement?.blur?.();
-    const target = document.getElementById(captureId);
-    if (!target) throw new Error('저장할 화면을 찾지 못했습니다.');
-    const { clone, cleanup } = buildFerryOperationCaptureClone(target);
-    cleanupCaptureClone = cleanup;
-    const cloneRect = clone.getBoundingClientRect();
-
-    /* 캡처 전 버튼 텍스트 수직 정렬 보정 스타일 주입 */
-    const captureFixStyle = document.createElement('style');
-    captureFixStyle.id = '_ferry_capture_fix';
-    captureFixStyle.textContent = `
-      .ferry-op-capture-status {
-        display: table-cell !important;
-        vertical-align: middle !important;
-        text-align: center !important;
-        padding: 0 !important;
-      }
-    `;
-    document.head.appendChild(captureFixStyle);
-
-    const canvas = await window.html2canvas(clone, {
-      scale: 2,
-      backgroundColor: '#020617',
-      useCORS: true,
-      width: Math.ceil(cloneRect.width),
-      height: Math.ceil(cloneRect.height),
-      windowWidth: window.innerWidth,
-      windowHeight: window.innerHeight
-    });
-    document.getElementById('_ferry_capture_fix')?.remove();
-    const link = document.createElement('a');
-    link.download = fileName;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
-    setFerryOperationFeedback(feedbackKey, '이미지로 저장했습니다.', 'success');
-  } catch (error) {
-    setFerryOperationFeedback(feedbackKey, `저장 실패: ${error.message}`, 'error');
-  } finally {
-    cleanupCaptureClone();
-  }
-}
-
-function buildFerryOperationCaptureClone(target) {
-  const rect = target.getBoundingClientRect();
-  const clone = target.cloneNode(true);
-  clone.setAttribute('aria-hidden', 'true');
-  clone.style.position = 'fixed';
-  clone.style.left = '-100000px';
-  clone.style.top = '0';
-  clone.style.margin = '0';
-  clone.style.width = `${Math.ceil(rect.width)}px`;
-  clone.style.minWidth = `${Math.ceil(rect.width)}px`;
-  clone.style.maxWidth = `${Math.ceil(rect.width)}px`;
-  clone.style.pointerEvents = 'none';
-  clone.style.transform = 'none';
-  clone.style.boxSizing = 'border-box';
-  clone.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
-  document.body.appendChild(clone);
-  replaceFerryOperationCaptureFields(target, clone);
-  return {
-    clone,
-    cleanup: () => {
-      clone.remove();
-    }
-  };
-}
-
-function replaceFerryOperationCaptureFields(sourceRoot, cloneRoot) {
-  const sourceInputs = Array.from(sourceRoot.querySelectorAll('input[type="text"]'));
-  const cloneInputs = Array.from(cloneRoot.querySelectorAll('input[type="text"]'));
-  sourceInputs.forEach((sourceInput, index) => {
-    const cloneInput = cloneInputs[index];
-    if (!cloneInput) return;
-    const text = String(sourceInput.value || '').trim() || String(sourceInput.placeholder || '').trim() || '-';
-    const replacement = document.createElement('div');
-    replacement.className = `${cloneInput.className} ferry-op-capture-field`;
-    replacement.textContent = text;
-    replacement.setAttribute('aria-hidden', 'true');
-    applyFerryOperationCaptureMetrics(sourceInput, replacement);
-    cloneInput.replaceWith(replacement);
-  });
-
-  const sourceButtons = Array.from(sourceRoot.querySelectorAll('button.ferry-op-status-btn, button.ferry-op-voyage-status-btn'));
-  const cloneButtons = Array.from(cloneRoot.querySelectorAll('button.ferry-op-status-btn, button.ferry-op-voyage-status-btn'));
-  sourceButtons.forEach((sourceButton, index) => {
-    const cloneButton = cloneButtons[index];
-    if (!cloneButton) return;
-    const computed = window.getComputedStyle(sourceButton);
-    const rect = sourceButton.getBoundingClientRect();
-    const btnH = Math.ceil(rect.height);
-    const btnW = Math.ceil(rect.width);
-    const fontSize = parseFloat(computed.fontSize);
-    const text = String(sourceButton.textContent || '').trim() || '-';
-    const dpr = 2;
-    const tempCanvas = document.createElement('canvas');
-    tempCanvas.width = btnW * dpr;
-    tempCanvas.height = btnH * dpr;
-    const ctx = tempCanvas.getContext('2d');
-    ctx.scale(dpr, dpr);
-    const bgColor = computed.backgroundColor;
-    const radius = parseFloat(computed.borderRadius) || 0;
-    ctx.fillStyle = bgColor;
-    ctx.beginPath();
-    if (ctx.roundRect) {
-      ctx.roundRect(0, 0, btnW, btnH, radius);
-    } else {
-      ctx.moveTo(radius, 0);
-      ctx.arcTo(btnW, 0, btnW, btnH, radius);
-      ctx.arcTo(btnW, btnH, 0, btnH, radius);
-      ctx.arcTo(0, btnH, 0, 0, radius);
-      ctx.arcTo(0, 0, btnW, 0, radius);
-      ctx.closePath();
-    }
-    ctx.fill();
-    ctx.fillStyle = computed.color;
-    ctx.font = `${computed.fontWeight} ${fontSize}px ${computed.fontFamily}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, btnW / 2, btnH / 2);
-    const img = document.createElement('img');
-    img.src = tempCanvas.toDataURL('image/png');
-    img.setAttribute('aria-hidden', 'true');
-    img.style.cssText = `display: block; width: ${btnW}px; height: ${btnH}px; flex-shrink: 0;`;
-    cloneButton.replaceWith(img);
-  });
-
-}
-
-function applyFerryOperationCaptureMetrics(sourceElement, replacement) {
-  const rect = sourceElement.getBoundingClientRect();
-  const style = window.getComputedStyle(sourceElement);
-  replacement.style.display = 'flex';
-  replacement.style.alignItems = 'center';
-  replacement.style.justifyContent = style.textAlign === 'center' ? 'center' : style.textAlign === 'right' ? 'flex-end' : 'flex-start';
-  replacement.style.width = `${Math.ceil(rect.width)}px`;
-  replacement.style.minWidth = `${Math.ceil(rect.width)}px`;
-  replacement.style.maxWidth = `${Math.ceil(rect.width)}px`;
-  replacement.style.height = `${Math.ceil(rect.height)}px`;
-  replacement.style.minHeight = `${Math.ceil(rect.height)}px`;
-  replacement.style.maxHeight = `${Math.ceil(rect.height)}px`;
-  replacement.style.padding = style.padding;
-  replacement.style.boxSizing = 'border-box';
-  replacement.style.lineHeight = style.lineHeight;
-  replacement.style.fontSize = style.fontSize;
-  replacement.style.fontWeight = style.fontWeight;
-  replacement.style.letterSpacing = style.letterSpacing;
-  replacement.style.textAlign = style.textAlign;
-  replacement.style.whiteSpace = 'nowrap';
-  replacement.style.overflow = 'hidden';
-  replacement.style.textOverflow = 'ellipsis';
 }
 
 // 구간명 → 항로명 표기: 선박의 등록 항로와 구간이 다르면 "항로(구간)"으로 표시 (예: 율목-진도(진도-관매))
@@ -8586,6 +8165,7 @@ const vehicleLoadingState = {
         case 'visibility-limit-section':
           headerSubtitle.textContent = '여객선 운항 관리';
           section.innerHTML = buildFerryOperationManagerSection();
+          fitFerryOperationForecastFrame(section);
           bindFerryOperationManagerSection(section);
           fetchVisibilityNoticeApiItems(section);
           if (ferryOperationActiveTab === 'weather') loadFerryOperationWeatherApi(section);
