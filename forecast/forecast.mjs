@@ -26,7 +26,7 @@ export function halfState(trips){
  if(states.length===1)return states[0];
  return states.includes('검토')?'검토':'일부운항';
 }
-function reasonParts(r){
+export function reasonParts(r){
  const control=text(r.tjsunm),stop=text(r.busunm),memo=text(r.bigo);
  if(control)return ['통제',control];
  if(stop)return ['비운항',stop==='기타'?memo||'기타':stop.startsWith('휴항')?'휴항':stop];
@@ -40,7 +40,7 @@ function joinReasons(trips){
 const clock=r=>text(r.chtm).slice(0,2)+':'+text(r.chtm).slice(2);
 // 정오 전에 출항해도 운항 대부분이 오후인 선박: 이 시각부터 오후로 집계한다. (API에는 도착 시각이 없음)
 const PM_FROM={F155:'1100'};
-const isAm=r=>text(r.chtm)<(PM_FROM[text(r.ygcd)]||'1200');
+export const isAm=r=>text(r.chtm)<(PM_FROM[text(r.ygcd)]||'1200');
 export function buildNote(trips){
  const withReason=trips.filter(reasonParts);
  const timed=TIMED_ROUTES.has(routeAliases(text(trips[0].mhcd))[0]);
@@ -83,7 +83,7 @@ function scopeRows(items,scope){
  const rows=[...groups].map(([key,trips])=>{
   trips.sort((a,b)=>text(a.chtm).localeCompare(text(b.chtm)));
   const first=trips[0];
-  return {key,region:SCOPES[scope].label,routeCode:text(first.mhcd),shipCode:text(first.ygcd),route:text(first.mhcdnm),ship:text(first.ygnm),
+  return {key,trips,region:SCOPES[scope].label,routeCode:text(first.mhcd),shipCode:text(first.ygcd),route:text(first.mhcdnm),ship:text(first.ygnm),
    am:halfState(trips.filter(isAm)),pm:halfState(trips.filter(r=>!isAm(r))),note:buildNote(trips),
    noReason:trips.some(r=>tripState(r)==='결항'&&!reasonParts(r)),
    spare:trips.every(r=>SPARE.test(text(r.bigo)))};

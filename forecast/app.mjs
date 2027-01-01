@@ -1,6 +1,8 @@
 import {SCOPES,buildRows,readPayload,seoulDate} from './forecast.mjs';
 import {drawPoster,drawBackground} from './draw.mjs';
 import {buildHwpx} from './hwpx.mjs';
+import {forecastBandModel} from './band-model.mjs';
+import {createBandPanel} from '../band-panel.mjs';
 const BASE='https://fnpsaypaxpxyyqmrqwai.supabase.co',KEY='sb_publishable_o-xN5hfZL6zWqrSGfilJDw_YJNhNEOx',PATH='/B554035/tmr-forecastnew/get_tmr_forecastnew';
 const $=id=>document.getElementById(id);
 let data=null,rows=[],image=null;
@@ -27,9 +29,13 @@ const model=()=>({rows,date:data.date,showDate:$('show-date').checked});
 // 화면에는 사용자가 고르는 말을, 그림에는 공단 양식의 '운항'을 쓴다.
 const STATES=[['운항','정상(운항)'],['일부운항','일부운항'],['검토','검토'],['결항','결항'],['-','-']];
 const edits=new Map();
+// 밴드 문구: 그림과 같은 rows로 만든다
+const picks=new Map();
+const band=createBandPanel({kind:'tomorrow',getModel:()=>data&&rows.length?forecastBandModel(rows,data,picks):null,supabaseUrl:BASE,supabaseKey:KEY});
+$('band').append(band.root);
 function edit(row,field,value){
  row[field]=value;edits.set(row.key,{...edits.get(row.key),[field]:value});
- draw();showStatus();
+ draw();showStatus();band.refresh();
 }
 function stateSelect(row,field){
  const el=document.createElement('select');
@@ -64,7 +70,7 @@ function build(){
  for(const r of rows)Object.assign(r,edits.get(r.key));
  const ok=rows.length>0;$('result').hidden=!ok;lock(!ok);
  if(!ok){$('status').textContent='이 지역의 예보가 없습니다.';return;}
- editor();draw();showStatus();
+ editor();draw();showStatus();band.refresh();
 }
 addEventListener('beforeunload',e=>{if(edits.size)e.preventDefault();});
 $('load').addEventListener('click',async()=>{
@@ -72,7 +78,7 @@ $('load').addEventListener('click',async()=>{
  $('load').disabled=true;lock(true);$('status').className='';$('status').textContent='운항예보를 불러오는 중입니다…';
  try{
   if(!image){const img=new Image();img.src='background.webp';await img.decode();image=img;}
-  data=await load($('date').value);edits.clear();build();
+  data=await load($('date').value);edits.clear();picks.clear();build();
  }catch(e){data=null;$('result').hidden=true;$('status').className='error';$('status').textContent=e.message;}
  finally{$('load').disabled=false;}
 });

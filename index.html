@@ -1053,6 +1053,7 @@
   </div>
 
   <script type="module">
+import { createBandPanel } from './band-panel.mjs';
     // ===============================
     // 1) Firebase 초기화 (v10 Modular)
     // ===============================
@@ -2176,6 +2177,7 @@ function normalizeVisibilityApiNoticeItem(row) {
     operationType: String(row?.nvg_se_nm || '').trim(),
     operationProgress: String(row?.nvg_stts_nm || '').trim(),
     controlReason: String(row?.cntrl_rsn_nm || '').trim(),
+    nonOperatingReason: [row?.nnavi_rsn_nm, row?.cnls_etc_rsn].map((value) => String(value || '').trim()).filter((value) => value && value !== '기타').join(' ').replace(/\(30일 미만\)/, '') || String(row?.nnavi_rsn_nm || '').trim(),
     routeTypeCode: String(row?.seawy_se_cd || '').trim(),
     routeTypeLabel: String(row?.seawy_se_nm || '').trim(),
     directionCode: String(row?.nvg_drc_cd || '').trim(),
@@ -3299,6 +3301,19 @@ function buildFerryOperationTodayVoyages(vesselKey, rows, marks) {
     // 이미 복사한 통제는 그때의 원인을 유지한다
     const markCause = marks.items[id]?.cause || cause;
     if (canReview && mark === 'control') detail = markCause;
+    // 밴드 문구용: 한쪽 편만 통제·비운항이면 그 편의 시각과 출항지를 적는다
+    const off = states.findIndex((state) => state === 'control') >= 0 ? states.indexOf('control') : states.indexOf('stop');
+    const bandLeg = off >= 0 ? group[off] : first;
+    const bandStatus = off >= 0 ? states[off] : shown;
+    const band = {
+      time: formatFerryOperationApiTime(bandLeg.sailTime),
+      port: bandLeg.departureName,
+      status: bandStatus,
+      reason: off >= 0 ? (bandStatus === 'control' ? bandLeg.controlReason : bandLeg.nonOperatingReason) : shown === 'control' ? markCause : '',
+      runs: (off >= 0 || shown !== 'control') && states.some((state) => !['control', 'stop'].includes(state)),
+      cut: shortenedTo && !['control', 'stop'].includes(shown) ? `진도/${shortenedTo}` : '',
+      unknownType: group.map((leg) => leg.operationType).find((type) => !/정상|비운|통제|결항|증선|증회/.test(type))
+    };
     const segment = first.departureName === first.arrivalName ? first.routeName : `${first.departureName}-${first.arrivalName}`;
     return {
       id,
@@ -3315,7 +3330,8 @@ function buildFerryOperationTodayVoyages(vesselKey, rows, marks) {
       detail,
       canReview,
       canShorten,
-      shortenedTo
+      shortenedTo,
+      band
     };
   });
 }
@@ -3345,9 +3361,45 @@ function getFerryOperationTodayMokpoVoyages(rows) {
         ship: item.shipName.replace(/호$/, ''),
         route: `${item.departureName}→${item.arrivalName}`,
         status: control ? 'control' : 'normal',
-        detail: control ? item.controlReason : ''
+        detail: control ? item.controlReason : '',
+        departure: item.departureName
       };
     });
+}
+
+// 그림과 밴드 문구가 함께 쓰는 선박별 최종 상태 (API + 직원이 고친 값)
+function getFerryOperationTodayVessels(rows, marks) {
+  return FERRY_OPERATION_VESSELS.map((vesselKey) => ({
+    name: vesselKey,
+    route: FERRY_OPERATION_FIXED_REGISTERED_ROUTES.find((item) => item.ships.some((ship) => ship.replace(/호$/, '') === vesselKey))?.routeName || '',
+    voyages: buildFerryOperationTodayVoyages(vesselKey, rows, marks)
+  }));
+}
+
+function getFerryOperationTodayBandModel() {
+  const cache = getFerryOperationTodayRows();
+  if (!cache) return null;
+  const notes = ferryOperationTodayError ? ['새로 조회하지 못해 이전 자료로 만들었습니다.'] : [];
+  const vessels = getFerryOperationTodayVessels(cache.rows, readFerryOperationTodayMarks()).map(({ name, route, voyages }) => {
+    const unknown = voyages.find((voyage) => voyage.band.unknownType !== undefined);
+    if (unknown) notes.push(`${name} ${unknown.time}: API 상태가 '${unknown.band.unknownType || '빈 값'}'입니다. 정상 운항이 맞는지 확인해 주세요.`);
+    return { region: '진도', ship: name, route, shortened: voyages.map((voyage) => voyage.band.cut).find(Boolean) || '', voyages: voyages.map((voyage) => ({ id: voyage.id, ...voyage.band })) };
+  });
+  const mokpo = new Map();
+  getFerryOperationTodayMokpoVoyages(cache.rows).forEach((voyage) => {
+    if (!mokpo.has(voyage.ship)) mokpo.set(voyage.ship, { region: '목포', ship: voyage.ship, route: FERRY_OPERATION_TODAY_MOKPO_ROUTE, voyages: [] });
+    mokpo.get(voyage.ship).voyages.push({ id: `목포|${voyage.ship}|${voyage.time}`, time: voyage.time, port: voyage.departure, status: voyage.status, reason: voyage.detail, runs: voyage.status === 'normal' });
+  });
+  return { kind: 'today', date: cache.date, asOf: cache.at, vessels: [...vessels, ...mokpo.values()], notes };
+}
+
+const ferryOperationTodayBand = createBandPanel({
+  kind: 'today', getModel: getFerryOperationTodayBandModel, supabaseUrl: SUPABASE_URL, supabaseKey: SUPABASE_ANON_KEY, baseKey: 'ferryOperation.todayBandBase.v1'
+});
+// 화면을 다시 그려도 고치던 문구가 남도록 같은 상자를 옮겨 붙인다
+function refreshFerryOperationTodayBand() {
+  document.getElementById('ferry-op-today-band')?.append(ferryOperationTodayBand.root);
+  ferryOperationTodayBand.refresh();
 }
 
 function drawFerryOperationTodayBoard() {
@@ -3355,11 +3407,7 @@ function drawFerryOperationTodayBoard() {
   const cache = getFerryOperationTodayRows();
   if (!canvas || !cache) return;
   const marks = readFerryOperationTodayMarks();
-  const vessels = FERRY_OPERATION_VESSELS.map((vesselKey) => ({
-    name: vesselKey,
-    route: FERRY_OPERATION_FIXED_REGISTERED_ROUTES.find((item) => item.ships.some((ship) => ship.replace(/호$/, '') === vesselKey))?.routeName || '',
-    voyages: buildFerryOperationTodayVoyages(vesselKey, cache.rows, marks)
-  }));
+  const vessels = getFerryOperationTodayVessels(cache.rows, marks);
   // 선박마다 한 줄, 항차는 왼쪽부터 시간순
   const W = 1080, nameW = 226, right = 10, headH = 226, rowH = 142, chipH = 126;
   const slots = Math.max(4, ...vessels.map((vessel) => vessel.voyages.length));
@@ -3622,6 +3670,7 @@ function refreshFerryOperationTodayMarks() {
   if (shortenBox) shortenBox.innerHTML = buildFerryOperationTodayShortenHtml();
   const box = document.getElementById('ferry-op-today-decisions');
   if (box) box.innerHTML = buildFerryOperationTodayDecisionHtml();
+  refreshFerryOperationTodayBand();
 }
 
 function decideFerryOperationTodayVoyage(id, decision) {
@@ -3677,6 +3726,7 @@ function buildFerryOperationTodayPanel() {
         <button type="button" id="ferry-op-today-save-btn" class="rounded-full border border-sky-400/40 bg-sky-500/10 px-4 py-2 text-sm font-semibold text-sky-100">사진으로 저장</button>` : ''}
       </div>
       <p id="ferry-op-today-feedback" class="text-sm"></p>
+      <div id="ferry-op-today-band"></div>
     </div>`;
 }
 
@@ -3685,6 +3735,7 @@ function refreshFerryOperationTodayPanel(section) {
   if (!panel) return;
   panel.innerHTML = buildFerryOperationTodayPanel();
   drawFerryOperationTodayBoard();
+  refreshFerryOperationTodayBand();
 }
 
 async function loadFerryOperationToday(section, { force = false } = {}) {
@@ -7955,6 +8006,7 @@ const vehicleLoadingState = {
             <div class="bg-slate-800 p-6 rounded-lg border border-slate-700 mb-6">
               <h3 class="text-xl font-semibold mb-2 text-center">회원가입 허가</h3>
               <p class="text-slate-400 mb-4 text-center text-sm">선사 비밀번호로 들어온 사람은 여기서 허가해야 앱을 쓸 수 있습니다.</p>
+              <div id="access-push-box" class="mb-4"></div>
               <div id="access-member-list"><p class="text-center text-sm text-slate-500">불러오는 중...</p></div>
             </div>
 
@@ -7995,6 +8047,7 @@ const vehicleLoadingState = {
             </div>`;
           renderCompanyPasswordList();
           renderAccessMembers();
+          renderAccessPush();
           initNoticeAdmin();
           break;
 
@@ -9792,6 +9845,63 @@ case 'ship-detail-section':
       }
     }
 
+    // ── 신청 알림: 운항관리자 비밀번호로 들어온 기기에서만 켤 수 있다 (특보 알림과 따로, 수신은 sw-admin.js) ──
+    const ACCESS_PUSH_SCOPE = new URL('./admin-alert/', location.href).href;
+    async function getAccessPushReg() {
+      const reg = await navigator.serviceWorker.getRegistration(ACCESS_PUSH_SCOPE);
+      return reg?.scope === ACCESS_PUSH_SCOPE ? reg : null;
+    }
+    const saveAccessPush = (sub) => {
+      const { endpoint, keys } = sub.toJSON();
+      return callAdmin('admin-push-on', { endpoint, ...keys, device: getAccessDevice() });
+    };
+    async function turnOnAccessPush() {
+      if (await Notification.requestPermission() !== 'granted') throw new Error('휴대폰 설정에서 이 앱의 알림을 허용해 주세요.');
+      const { publicKey } = await callAdmin('admin-push-key');
+      const reg = await navigator.serviceWorker.register('./sw-admin.js', { scope: './admin-alert/' });
+      const worker = reg.installing || reg.waiting;
+      if (!reg.active && worker) await new Promise(resolve => worker.addEventListener('statechange', () => worker.state === 'activated' && resolve()));
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
+      try {
+        await saveAccessPush(sub);
+      } catch (error) {
+        await sub.unsubscribe(); // 서버에 저장되지 않으면 알림이 오지 않으므로 켜진 것처럼 두지 않는다
+        throw error;
+      }
+    }
+    async function turnOffAccessPush(sub) {
+      await callAdmin('admin-push-off', { endpoint: sub.endpoint });
+      await sub.unsubscribe();
+    }
+    async function renderAccessPush(message = '') {
+      const box = document.getElementById('access-push-box');
+      if (!box || currentCompanyProfile) return;
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        box.innerHTML = '<p class="text-center text-xs text-slate-400">신청 알림은 홈 화면에 추가한 앱에서 켤 수 있습니다.</p>';
+        return;
+      }
+      const sub = await (await getAccessPushReg())?.pushManager.getSubscription();
+      if (sub && !message) saveAccessPush(sub).catch(error => console.error('[access push]', error)); // 서버 쪽 기록이 빠졌으면 다시 채운다
+      box.innerHTML = `<button type="button" class="w-full rounded-lg border py-3 text-sm font-bold disabled:opacity-50 ${sub ? 'border-yellow-400/50 bg-yellow-500/10 text-yellow-200' : 'border-slate-600 bg-slate-900 text-slate-200'}"><i class="${sub ? 'fa-solid' : 'fa-regular'} fa-bell mr-2"></i>${sub ? '신청 알림 켜짐 (누르면 끔)' : '신청 오면 이 휴대폰으로 알림 받기'}</button>
+        <p class="mt-2 min-h-4 text-center text-xs text-red-400">${escapeHtml(message)}</p>`;
+      const button = box.querySelector('button');
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await (sub ? turnOffAccessPush(sub) : turnOnAccessPush());
+          renderAccessPush();
+        } catch (error) {
+          console.error('[access push]', error);
+          renderAccessPush(error.status === 401 ? '로그아웃한 뒤 관리자 비밀번호로 다시 들어와 주세요.' : `알림을 바꾸지 못했습니다. ${error.message}`);
+        }
+      });
+    }
+    // 신청 알림을 누르면 허가 화면을 연다 (잠겨 있으면 비밀번호를 넣은 뒤)
+    function openAccessMembers() {
+      if (!currentCompanyProfile && !appContainer.classList.contains('hidden')) switchView('data-management-section');
+    }
+    navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'access-request-tapped') openAccessMembers(); });
+
     // ── 선사 공지사항 ──
     const noticeDate = (v) => new Date(v).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     async function callAdmin(action, body) {
@@ -9915,6 +10025,7 @@ case 'ship-detail-section':
       } else {
         switchView('main-menu');
         openManualFromQuery();
+        if (new URLSearchParams(location.search).get('go') === 'access') openAccessMembers();
       }
 
       // 3. 데이터 로드
