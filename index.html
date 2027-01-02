@@ -1054,6 +1054,7 @@
 
   <script type="module">
 import { createBandPanel } from './band-panel.mjs';
+import { createNoticePicker, uploadNoticeFiles, noticeFilesHtml } from './notice-files.mjs';
     // ===============================
     // 1) Firebase 초기화 (v10 Modular)
     // ===============================
@@ -8023,6 +8024,7 @@ const vehicleLoadingState = {
                   </fieldset>`).join('')}</div>
                 <label class="block text-sm text-slate-300">제목<input name="title" required maxlength="60" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-3 text-base text-white"></label>
                 <label class="block text-sm text-slate-300">내용<textarea name="body" rows="4" maxlength="2000" class="mt-1 w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-3 text-base text-white"></textarea></label>
+                <div id="notice-files"></div>
                 <p id="notice-form-msg" class="min-h-5 text-center text-sm text-red-400"></p>
                 <button type="submit" class="w-full rounded-lg bg-cyan-600 py-3 font-bold text-white disabled:opacity-50">공지 올리기</button>
               </form>
@@ -9916,6 +9918,7 @@ case 'ship-detail-section':
       if (!form || currentCompanyProfile) return;
       const msg = document.getElementById('notice-form-msg');
       const boxes = [...form.querySelectorAll('input[type="checkbox"]')];
+      const picker = createNoticePicker(document.getElementById('notice-files'));
       form.querySelector('[data-notice-all]').addEventListener('click', () => {
         const on = !boxes.every(b => b.checked);
         boxes.forEach(b => { b.checked = on; });
@@ -9925,18 +9928,23 @@ case 'ship-detail-section':
         const picked = boxes.filter(b => b.checked);
         msg.textContent = '';
         if (!picked.length) { msg.textContent = '공지할 배를 골라주세요.'; return; }
+        if (picker.isBusy()) { msg.textContent = '사진·PDF 준비가 끝난 뒤 올려주세요.'; return; }
         const button = form.querySelector('button[type="submit"]');
         button.disabled = true;
         try {
+          const files = await uploadNoticeFiles(picker.getFiles(), callAdmin, (text) => { button.textContent = text; });
           const { notices } = await callAdmin('notice-add', {
+            files,
             title: form.elements.title.value, body: form.elements.body.value, ships: picked.map(b => b.value),
             companyIds: [...new Set(picked.map(b => b.closest('[data-notice-company]').dataset.noticeCompany))],
           });
           form.reset();
+          picker.reset();
           renderNoticeAdminList(notices);
         } catch (error) {
           msg.textContent = noticeErrorText(error);
         }
+        button.textContent = '공지 올리기';
         button.disabled = false;
       });
       callAdmin('notice-list').then(({ notices }) => renderNoticeAdminList(notices)).catch(error => { msg.textContent = noticeErrorText(error); });
@@ -9947,7 +9955,7 @@ case 'ship-detail-section':
       listEl.innerHTML = `<p class="mb-2 text-sm font-bold text-slate-300">올린 공지 ${notices.length}건</p><div class="space-y-2">${notices.map(n => `
         <div class="flex items-start justify-between gap-2 rounded-lg border border-slate-700 bg-slate-900/50 px-3 py-3">
           <div class="min-w-0"><p class="break-words text-sm font-bold text-white">${escapeHtml(n.title)}</p>
-            <p class="whitespace-pre-line break-words text-sm text-slate-300">${escapeHtml(n.body)}</p>
+            <p class="whitespace-pre-line break-words text-sm text-slate-300">${escapeHtml(n.body)}</p>${noticeFilesHtml(n.files)}
             <p class="mt-1 text-xs text-slate-400">${escapeHtml(n.ships.join(', '))} · ${noticeDate(n.created_at)}</p></div>
           <button type="button" data-notice-hide="${n.id}" class="shrink-0 rounded-lg border border-rose-400/40 px-3 py-2 text-xs font-bold text-rose-200">내리기</button>
         </div>`).join('')}</div>`;
@@ -9981,7 +9989,7 @@ case 'ship-detail-section':
         box.innerHTML = notices.map(n => `
           <article class="rounded-xl border ${isNew(n) ? 'border-yellow-400/60' : 'border-slate-700'} bg-slate-800 px-4 py-4">
             <h3 class="break-words text-base font-bold text-white">${isNew(n) ? '<span class="mr-2 rounded-full bg-red-500 px-2 py-0.5 text-[11px]">새 공지</span>' : ''}${escapeHtml(n.title)}</h3>
-            <p class="mt-2 whitespace-pre-line break-words text-sm leading-relaxed text-slate-200">${escapeHtml(n.body)}</p>
+            <p class="mt-2 whitespace-pre-line break-words text-sm leading-relaxed text-slate-200">${escapeHtml(n.body)}</p>${noticeFilesHtml(n.files)}
             <p class="mt-3 text-xs text-slate-400">대상: ${escapeHtml(n.ships.filter(s => myShips.includes(s)).join(', '))} · ${noticeDate(n.created_at)}</p>
           </article>`).join('') || '<p class="py-8 text-center text-slate-400">올라온 공지가 없습니다.</p>';
         try { localStorage.setItem(NOTICE_SEEN_KEY, JSON.stringify(notices.map(n => n.id))); } catch (e) {}
